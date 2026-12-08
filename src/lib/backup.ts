@@ -1,0 +1,124 @@
+import { db, type Setting } from './db'
+import { plural } from './dates'
+import type { Habit, HabitLog } from './habits'
+
+export const BACKUP_APP = 'the-app'
+/** Версия формата файла. Повышать при изменении структуры данных и добавлять миграцию */
+export const BACKUP_VERSION = 1
+
+/** Эти настройки относятся к самому устройству и в копию не попадают */
+const DEVICE_KEYS = ['lastBackupAt', 'backupSnoozeUntil']
+
+export interface Backup {
+  app: string
+  version: number
+  exportedAt: string
+  data: {
+    habits: Habit[]
+    habitLogs: HabitLog[]
+    settings: Setting[]
+  }
+}
+
+export async function buildBackup(): Promise<Backup> {
+  const [habits, habitLogs, settings] = await Promise.all([
+    db.habits.toArray(),
+    db.habitLogs.toArray(),
+    db.settings.toArray(),
+  ])
+  return {
+    app: BACKUP_APP,
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    data: { habits, habitLogs, settings: settings.filter((s) => !DEVICE_KEYS.includes(s.key)) },
+  }
+}
+
+export const backupFileName = (b: Backup) => `the-app-backup-${b.exportedAt.slice(0, 10)}.json`
+
+type ParseResult = { ok: true; backup: Backup } | { ok: false; error: string }
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** Проверяет файл резервной копии, прежде чем что-либо менять в базе */
+export function parseBackup(text: string): ParseResult {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return { ok: false, error: 'Это не JSON-файл или он повреждён.' }
+  }
+  if (!isObj(raw) || raw.app !== BACKUP_APP) {
+    return { ok: false, error: 'Это не резервная копия The app.' }
+  }
+  if (typeof raw.version !== 'number' || raw.version < 1) {
+    return { ok: false, error: 'Неизвестная версия файла.' }
+  }
+  if (raw.version > BACKUP_VERSION) {
+    return { ok: false, error: 'Файл создан более новой версией приложения. Обновите приложение.' }
+  }
+  const data = raw.data
+  if (!isObj(data) || !Array.isArray(data.habits) || !Array.isArray(data.habitLogs) || !Array.isArray(data.settings)) {
+    return { ok: false, error: 'В файле не хватает данных.' }
+  }
+  const habitsOk = data.habits.every(
+    (h) =>
+      isObj(h) &&
+      typeof h.id === 'string' &&
+      typeof h.name === 'string' &&
+      typeof h.startDate === 'string' &&
+      DATE_RE.test(h.startDate) &&
+      Array.isArray(h.schedules) &&
+      h.schedules.length > 0,
+  )
+  const logsOk = data.habitLogs.every(
+    (l) =>
+      isObj(l) &&
+      typeof l.id === 'string' &&
+      typeof l.habitId === 'string' &&
+      typeof l.date === 'string' &&
+      DATE_RE.test(l.date) &&
+      typeof l.value === 'number',
+  )
+  const settingsOk = data.settings.every((s) => isObj(s) && typeof s.key === 'string')
+  if (!habitsOk || !logsOk || !settingsOk) {
+    return { ok: false, error: 'Файл повреждён: некоторые записи имеют неверный формат.' }
+  }
+  return { ok: true, backup: raw as unknown as Backup }
+}
+
+/** Полностью заменяет данные на устройстве данными из копии */
+export async function restoreBackup(b: Backup): Promise<void> {
+  await db.transaction('rw', db.habits, db.habitLogs, db.settings, async () => {
+    const keep = await db.settings.where('key').anyOf(DEVICE_KEYS).toArray()
+    await Promise.all([db.habits.clear(), db.habitLogs.clear(), db.settings.clear()])
+    await db.habits.bulkPut(b.data.habits)
+    await db.habitLogs.bulkPut(b.data.habitLogs)
+    await db.settings.bulkPut(b.data.settings.filter((s) => !DEVICE_KEYS.includes(s.key)))
+    await db.settings.bulkPut(keep)
+  })
+}
+
+/**
+ * Напоминать о копии раз в неделю: если с последней копии прошло больше 7 дней.
+ * Если копий ещё не было — считаем от момента появления первых данных.
+ */
+export function needsBackupReminder(
+  lastBackupAt: string | undefined,
+  snoozeUntil: string | undefined,
+  firstDataAt: string | undefined,
+  now = new Date(),
+): boolean {
+  if (!firstDataAt) return false
+  if (snoozeUntil && new Date(snoozeUntil) > now) return false
+  const since = lastBackupAt ?? firstDataAt
+  return now.getTime() - new Date(since).getTime() > 7 * 86_400_000
+}
+
+/** «3 привычки, 120 отметок» */
+export function summary(b: Backup) {
+  const h = b.data.habits.length
+  const l = b.data.habitLogs.length
+  return `${h} ${plural(h, ['привычка', 'привычки', 'привычек'])}, ${l} ${plural(l, ['отметка', 'отметки', 'отметок'])}`
+}

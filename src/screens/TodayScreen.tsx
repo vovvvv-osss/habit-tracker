@@ -1,0 +1,132 @@
+import { toggleHabit } from '../lib/actions'
+import { needsBackupReminder } from '../lib/backup'
+import { setSetting } from '../lib/db'
+import { daysBetween, formatLong, plural, toKey, type DateKey } from '../lib/dates'
+import { computeStreaks, isScheduled, type Habit } from '../lib/habits'
+import { isStandalone, useHabitsData, useSetting } from '../lib/hooks'
+import { IconFlame, IconShare } from '../components/Icons'
+import { Button, CheckButton, ProgressRing } from '../components/ui'
+
+export function TodayScreen({
+  today,
+  onAddHabit,
+  onBackup,
+}: {
+  today: DateKey
+  onAddHabit: () => void
+  onBackup: () => void
+}) {
+  const data = useHabitsData()
+  const last = useSetting<string>('lastBackupAt')
+  const snooze = useSetting<string | null>('backupSnoozeUntil')
+
+  if (!data) return null
+  const list = data.habits.filter((h) => isScheduled(h, today))
+  const doneCount = list.filter((h) => data.done.get(h.id)?.has(today)).length
+  const pct = list.length ? doneCount / list.length : 0
+  const daysSinceBackup = last.value ? daysBetween(toKey(new Date(last.value)), today) : 0
+  const showBackup =
+    last.loaded && snooze.loaded && needsBackupReminder(last.value, snooze.value ?? undefined, firstDataAt(data.habits))
+
+  return (
+    <div className="px-4">
+      <header className="flex items-center justify-between gap-4 pt-4 pb-5">
+        <div>
+          <p className="text-[15px] font-medium text-mut first-letter:uppercase">{formatLong(today)}</p>
+          <h1 className="text-[34px] leading-tight font-bold tracking-tight">Сегодня</h1>
+          {list.length > 0 && (
+            <p className="mt-0.5 text-[15px] text-mut">
+              {doneCount === list.length ? 'Все привычки выполнены' : `Выполнено ${doneCount} из ${list.length}`}
+            </p>
+          )}
+        </div>
+        <ProgressRing value={pct} size={76} stroke={8}>
+          <span className="text-[19px] font-bold tabular-nums">{Math.round(pct * 100)}%</span>
+        </ProgressRing>
+      </header>
+
+      {!isStandalone() && <InstallHint />}
+
+      {showBackup && (
+        <div className="mb-4 rounded-2xl bg-card p-4">
+          <p className="font-semibold">Пора сделать резервную копию</p>
+          <p className="mt-1 text-[15px] leading-snug text-mut">
+            {last.value
+              ? `Последняя копия была ${daysSinceBackup} ${plural(daysSinceBackup, ['день', 'дня', 'дней'])} назад.`
+              : 'Копий ещё не было.'}{' '}
+            iOS иногда удаляет данные сайтов, а копия в Файлах их сохранит.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Button onClick={onBackup}>Сохранить</Button>
+            <Button
+              kind="secondary"
+              onClick={() => setSetting('backupSnoozeUntil', new Date(Date.now() + 86_400_000).toISOString())}
+            >
+              Позже
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <section aria-label="Привычки на сегодня">
+        <h2 className="mb-2 px-1 text-[20px] font-bold">Привычки</h2>
+        {data.habits.length === 0 ? (
+          <div className="rounded-2xl bg-card p-6 text-center">
+            <p className="text-4xl" aria-hidden>
+              🌱
+            </p>
+            <p className="mt-2 text-[17px] font-semibold">Начните с одной привычки</p>
+            <p className="mt-1 mb-4 text-[15px] text-mut">Маленькой и простой, например «Выпить стакан воды утром».</p>
+            <Button onClick={onAddHabit}>Добавить привычку</Button>
+          </div>
+        ) : list.length === 0 ? (
+          <p className="rounded-2xl bg-card p-5 text-mut">На сегодня по расписанию привычек нет. День отдыха!</p>
+        ) : (
+          <ul className="flex flex-col gap-2.5">
+            {list.map((h) => {
+              const done = data.done.get(h.id) ?? new Set<string>()
+              const isDone = done.has(today)
+              const { current } = computeStreaks(h, done, today)
+              return (
+                <li key={h.id} className="flex items-center gap-3 rounded-2xl bg-card py-2.5 pr-2.5 pl-3">
+                  <span
+                    className="grid size-12 shrink-0 place-items-center rounded-xl text-2xl"
+                    style={{ background: h.color + '26' }}
+                    aria-hidden
+                  >
+                    {h.emoji}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate text-[17px] font-semibold transition-colors ${isDone ? 'text-mut' : ''}`}>
+                      {h.name}
+                    </p>
+                    <p className="flex items-center gap-1 text-[14px] text-mut">
+                      <IconFlame className="size-4" />
+                      {current > 0 ? `серия ${current}` : 'серия начнётся сегодня'}
+                    </p>
+                  </div>
+                  <CheckButton done={isDone} color={h.color} label={h.name} onToggle={() => toggleHabit(h, today)} />
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function InstallHint() {
+  return (
+    <div className="mb-4 rounded-2xl border border-accent/40 bg-card p-4">
+      <p className="font-semibold">Установите приложение на iPhone</p>
+      <p className="mt-1 text-[15px] leading-snug text-mut">
+        В Safari нажмите <IconShare className="inline size-4 align-[-2px]" /> «Поделиться» → «На экран „Домой“».
+        Пользуйтесь приложением только через иконку: у Safari и у установленного приложения разные хранилища данных.
+      </p>
+    </div>
+  )
+}
+
+const firstDataAt = (habits: Habit[]) =>
+  habits.reduce<string | undefined>((min, h) => (!min || h.createdAt < min ? h.createdAt : min), undefined)

@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Цвета темы: светлая по умолчанию, тёмная — с классом .dark на <html> */
+:root {
+  --bg: #f2f3f7;
+  --card: #ffffff;
+  --ink: #111418;
+  --mut: #6b7280;
+  --line: #e4e6eb;
+  --accent: #10a35a;
+  --danger: #e5484d;
+  color-scheme: light;
+}
+.dark {
+  --bg: #000000;
+  --card: #16181d;
+  --ink: #f3f4f6;
+  --mut: #9ca3af;
+  --line: #2a2e36;
+  --accent: #22c171;
+  --danger: #ff6369;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-mut: var(--mut);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+}
+button,
+a,
+input,
+label {
+  touch-action: manipulation;
+}
+/* iOS увеличивает страницу при фокусе на поле со шрифтом меньше 16px */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.anim-pop { animation: pop 0.32s ease-out; }
+.anim-sheet { animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.anim-fade { animation: fade-in 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-pop, .anim-sheet, .anim-fade { animation: none; }
+}
+
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }
