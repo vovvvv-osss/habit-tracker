@@ -100,6 +100,7 @@ export function computeStreaks(h: Habit, done: Set<DateKey>, today: DateKey): { 
 }
 
 export function scheduleLabel(days: number[]): string {
+  if (!days.length) return 'Без расписания'
   const key = [...days].sort().join('')
   if (key === '1234567') return 'Каждый день'
   if (key === '12345') return 'По будням'
@@ -109,6 +110,19 @@ export function scheduleLabel(days: number[]): string {
     .map((d) => WEEKDAYS_SHORT[d - 1])
     .join(', ')
 }
+
+/** Последний непустой набор дней (нужен, чтобы вернуть привычку из архива) */
+export function lastActiveDays(h: Habit): number[] {
+  for (let i = h.schedules.length - 1; i >= 0; i--) if (h.schedules[i].days.length) return h.schedules[i].days
+  return ALL_DAYS
+}
+
+const numFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
+/** 1234.5 → «1 234,5» */
+export const formatNum = (n: number) => numFmt.format(n)
+
+/** «20 страниц в день» */
+export const targetLabel = (h: Habit) => `${formatNum(h.target)}${h.unit ? ' ' + h.unit : ''} в день`
 
 export const HABIT_COLORS = [
   '#FF6B5B',
