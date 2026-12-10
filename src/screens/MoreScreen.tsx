@@ -4,7 +4,7 @@ import { Group } from '../components/ui'
 import { formatDateTime } from '../lib/dates'
 import { useSetting, useTheme, type PersistStatus, type ThemeMode } from '../lib/hooks'
 
-const APP_VERSION = '0.2.0'
+const APP_VERSION = '0.3.0'
 
 export function MoreScreen({ persist, onExport }: { persist: PersistStatus; onExport: () => void }) {
   const [theme, setTheme] = useTheme()

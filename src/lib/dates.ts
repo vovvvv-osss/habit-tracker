@@ -42,6 +42,14 @@ const dateTimeFmt = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit',
 })
 
+const dayMonthFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' })
+const shortDayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' })
+
+/** «8 декабря» */
+export const formatDayMonth = (k: DateKey) => dayMonthFmt.format(fromKey(k))
+/** «пт, 12 декабря» */
+export const formatShortDay = (k: DateKey) => shortDayFmt.format(fromKey(k))
+
 /** «вторник, 8 декабря» */
 export const formatLong = (k: DateKey) => longFmt.format(fromKey(k))
 /** «8 декабря 2026 г.» */

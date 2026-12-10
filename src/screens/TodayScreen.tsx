@@ -4,9 +4,13 @@ import { needsBackupReminder } from '../lib/backup'
 import { setSetting } from '../lib/db'
 import { daysBetween, formatLong, plural, toKey, type DateKey } from '../lib/dates'
 import { computeStreaks, formatNum, isScheduled, type Habit } from '../lib/habits'
-import { isStandalone, useHabitsData, useSetting } from '../lib/hooks'
-import { IconFlame, IconShare } from '../components/Icons'
+import { isStandalone, useHabitsData, useSetting, useTasks } from '../lib/hooks'
+import { primeKeyboard } from '../lib/keyboard'
+import { tasksForDay, upcomingTasks, type Task } from '../lib/tasks'
+import { IconFlame, IconPlus, IconShare } from '../components/Icons'
 import { CountSheet } from '../components/CountSheet'
+import { TaskList, UpcomingTasks } from '../components/TaskList'
+import { TaskSheet } from '../components/TaskSheet'
 import { Button, CheckButton, CountButton, ProgressRing } from '../components/ui'
 
 export function TodayScreen({
@@ -21,25 +25,33 @@ export function TodayScreen({
   const data = useHabitsData()
   const last = useSetting<string>('lastBackupAt')
   const snooze = useSetting<string | null>('backupSnoozeUntil')
+  const allTasks = useTasks()
   const [countId, setCountId] = useState<string | null>(null)
+  const [taskSheet, setTaskSheet] = useState<{ open: boolean; task?: Task }>({ open: false })
 
-  if (!data) return null
+  if (!data || !allTasks) return null
   const list = data.habits.filter((h) => isScheduled(h, today))
-  const doneCount = list.filter((h) => data.done.get(h.id)?.has(today)).length
-  const pct = list.length ? doneCount / list.length : 0
+  const tasks = tasksForDay(allTasks, today)
+  const upcoming = upcomingTasks(allTasks, today)
+  // % дня: привычки по расписанию + задачи на сегодня
+  const total = list.length + tasks.length
+  const doneCount = list.filter((h) => data.done.get(h.id)?.has(today)).length + tasks.filter((t) => t.done).length
+  const pct = total ? doneCount / total : 0
   const daysSinceBackup = last.value ? daysBetween(toKey(new Date(last.value)), today) : 0
   const showBackup =
-    last.loaded && snooze.loaded && needsBackupReminder(last.value, snooze.value ?? undefined, firstDataAt(data.habits))
+    last.loaded &&
+    snooze.loaded &&
+    needsBackupReminder(last.value, snooze.value ?? undefined, firstDataAt(data.habits, allTasks))
 
   return (
-    <div className="px-4">
+    <div className="px-4 pb-20">
       <header className="flex items-center justify-between gap-4 pt-4 pb-5">
         <div>
           <p className="text-[15px] font-medium text-mut first-letter:uppercase">{formatLong(today)}</p>
           <h1 className="text-[34px] leading-tight font-bold tracking-tight">Сегодня</h1>
-          {list.length > 0 && (
+          {total > 0 && (
             <p className="mt-0.5 text-[15px] text-mut">
-              {doneCount === list.length ? 'Все привычки выполнены' : `Выполнено ${doneCount} из ${list.length}`}
+              {doneCount === total ? 'Всё на сегодня выполнено' : `Выполнено ${doneCount} из ${total}`}
             </p>
           )}
         </div>
@@ -142,6 +154,39 @@ export function TodayScreen({
         )}
       </section>
 
+      <section aria-label="Задачи" className="mt-7">
+        <h2 className="mb-2 px-1 text-[20px] font-bold">Задачи</h2>
+        {tasks.length ? (
+          <TaskList tasks={tasks} today={today} onOpen={(task) => setTaskSheet({ open: true, task })} />
+        ) : (
+          <p className="rounded-2xl bg-card p-4 text-[15px] text-mut">
+            Задач на сегодня нет. Нажмите «+» внизу, чтобы добавить.
+          </p>
+        )}
+        {upcoming.length > 0 && (
+          <UpcomingTasks tasks={upcoming} today={today} onOpen={(task) => setTaskSheet({ open: true, task })} />
+        )}
+      </section>
+
+      <button
+        onClick={() => {
+          primeKeyboard()
+          setTaskSheet({ open: true })
+        }}
+        aria-label="Новая задача"
+        style={{ right: 'max(16px, calc(50vw - 272px))', bottom: 'calc(76px + env(safe-area-inset-bottom))' }}
+        className="fixed z-20 grid size-15 place-items-center rounded-full bg-accent text-white shadow-lg shadow-black/20 active:scale-95"
+      >
+        <IconPlus className="size-7" />
+      </button>
+
+      <TaskSheet
+        open={taskSheet.open}
+        task={taskSheet.task}
+        today={today}
+        onClose={() => setTaskSheet({ open: false })}
+      />
+
       <CountSheet
         habit={data.habits.find((h) => h.id === countId)}
         value={(countId && data.logs.get(countId)?.get(today)?.value) || 0}
@@ -164,5 +209,9 @@ function InstallHint() {
   )
 }
 
-const firstDataAt = (habits: Habit[]) =>
-  habits.reduce<string | undefined>((min, h) => (!min || h.createdAt < min ? h.createdAt : min), undefined)
+/** Когда появились первые данные (для напоминания о копии) */
+const firstDataAt = (habits: Habit[], tasks: Task[]) =>
+  [...habits, ...tasks].reduce<string | undefined>(
+    (min, x) => (x.createdAt && (!min || x.createdAt < min) ? x.createdAt : min),
+    undefined,
+  )

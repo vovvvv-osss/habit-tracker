@@ -20,7 +20,7 @@ const habit: Habit = {
 }
 
 beforeEach(async () => {
-  await Promise.all([db.habits.clear(), db.habitLogs.clear(), db.settings.clear()])
+  await Promise.all([db.habits.clear(), db.habitLogs.clear(), db.settings.clear(), db.tasks.clear()])
 })
 
 describe('резервная копия', () => {
@@ -29,6 +29,7 @@ describe('резервная копия', () => {
     await db.habitLogs.put({ id: 'h1|2026-12-02', habitId: 'h1', date: '2026-12-02', value: 1, target: 1 })
     await setSetting('theme', 'dark')
     await setSetting('lastBackupAt', '2026-12-01T00:00:00.000Z')
+    await db.tasks.put({ id: 't1', title: 'Купить молоко', date: '2026-12-02', done: false, createdAt: '' })
 
     const json = JSON.stringify(await buildBackup())
     expect(json).not.toContain('lastBackupAt')
@@ -44,9 +45,18 @@ describe('резервная копия', () => {
 
     expect(await db.habits.toArray()).toEqual([habit])
     expect(await db.habitLogs.count()).toBe(1)
+    expect((await db.tasks.get('t1'))?.title).toBe('Купить молоко')
     expect(await getSetting('theme')).toBe('dark')
     // дата последней копии на этом устройстве сохраняется
     expect(await getSetting('lastBackupAt')).toBe('2026-12-01T00:00:00.000Z')
+  })
+
+  it('файл версии 1 (без задач) открывается', () => {
+    const r = parseBackup(
+      '{"app":"the-app","version":1,"exportedAt":"","data":{"habits":[],"habitLogs":[],"settings":[]}}',
+    )
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.backup.data.tasks).toEqual([])
   })
 
   it('отклоняет чужие и повреждённые файлы', () => {

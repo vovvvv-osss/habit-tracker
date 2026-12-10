@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, setSetting } from './db'
 import { todayKey, type DateKey } from './dates'
 import { isLogDone, type Habit, type HabitLog } from './habits'
+import type { Task } from './tasks'
 
 /** Текущая дата; обновляется после полуночи и при возвращении в приложение */
 export function useToday(): DateKey {
@@ -54,6 +55,11 @@ export function useHabitsData(): HabitsData | undefined {
       done,
     }
   }, [habits, logs])
+}
+
+/** Все задачи (обновляется само при изменениях) */
+export function useTasks(): Task[] | undefined {
+  return useLiveQuery(() => db.tasks.toArray(), [])
 }
 
 /** Значение настройки из базы (undefined, пока грузится) */
