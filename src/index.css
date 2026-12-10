@@ -11,6 +11,8 @@
   --line: #e4e6eb;
   --accent: #10a35a;
   --danger: #e5484d;
+  /* цвет линии графиков: проверен валидатором на контраст с фоном карточки */
+  --chart: #10a35a;
   color-scheme: light;
 }
 .dark {
@@ -21,6 +23,7 @@
   --line: #2a2e36;
   --accent: #22c171;
   --danger: #ff6369;
+  --chart: #1fb465;
   color-scheme: dark;
 }
 

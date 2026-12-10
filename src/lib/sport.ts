@@ -108,6 +108,53 @@ export function duration(s: Session): string {
   return min >= 60 ? `${Math.floor(min / 60)} ч ${min % 60} мин` : `${min} мин`
 }
 
+// ---------- Прогресс по упражнению ----------
+
+export interface ProgressPoint {
+  sessionId: string
+  date: DateKey
+  startedAt: string
+  /** Максимальный вес (кг) или максимум повторов — см. metric */
+  value: number
+  /** Сделанные подходы (если галочек не было — все подходы с числами) */
+  sets: WSet[]
+}
+
+/** Одинаковые названия: без учёта регистра, пробелов по краям и «ё/е» */
+const sameName = (a: string, b: string) => {
+  const n = (s: string) => s.trim().toLowerCase().replace(/ё/g, 'е')
+  return n(a) === n(b)
+}
+
+/**
+ * История упражнения по завершённым тренировкам.
+ * Упражнение находится по id (переживает переименование) или по такому же названию
+ * (например, присед и в понедельник, и в пятницу).
+ * Метрика — максимальный вес; если вес нигде не указан — максимум повторов.
+ */
+export function exerciseHistory(
+  sessions: Session[],
+  ex: { id: string; name: string },
+): { metric: 'weight' | 'reps'; points: ProgressPoint[] } {
+  const rows: { s: Session; sets: WSet[] }[] = []
+  for (const s of [...sessions].filter((x) => x.finishedAt).sort((a, b) => a.startedAt.localeCompare(b.startedAt))) {
+    const all = s.exercises.filter((e) => e.id === ex.id || sameName(e.name, ex.name)).flatMap((e) => e.sets)
+    const done = all.filter((x) => x.done)
+    const sets = (done.length ? done : all).filter((x) => x.weight !== null || x.reps !== null)
+    if (sets.length) rows.push({ s, sets })
+  }
+  const metric = rows.some((r) => r.sets.some((x) => (x.weight ?? 0) > 0)) ? 'weight' : 'reps'
+  const points: ProgressPoint[] = []
+  for (const { s, sets } of rows) {
+    const vals = sets
+      .map((x) => (metric === 'weight' ? x.weight : x.reps))
+      .filter((v): v is number => v !== null && v > 0)
+    if (vals.length)
+      points.push({ sessionId: s.id, date: s.date, startedAt: s.startedAt, value: Math.max(...vals), sets })
+  }
+  return { metric, points }
+}
+
 // ---------- Изменения в базе ----------
 
 export async function createWorkout(name: string): Promise<string> {
@@ -204,5 +251,13 @@ export const editSets = {
   },
   rename<T extends Exercise>(list: T[], exId: string, name: string): T[] {
     return list.map((e) => (e.id === exId ? { ...e, name } : e))
+  },
+  /** Сдвинуть упражнение вверх (-1) или вниз (+1) */
+  move<T extends Exercise>(list: T[], index: number, dir: -1 | 1): T[] {
+    const j = index + dir
+    if (j < 0 || j >= list.length) return list
+    const next = [...list]
+    ;[next[index], next[j]] = [next[j], next[index]]
+    return next
   },
 }

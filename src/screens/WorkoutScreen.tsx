@@ -24,6 +24,7 @@ import {
 import { toast } from '../lib/toast'
 import { IconChevron } from '../components/Icons'
 import { ActionSheet, ExerciseCard, NameSheet, type ExerciseHandlers } from '../components/sport'
+import { ProgressSheet } from '../components/ProgressSheet'
 import { Button } from '../components/ui'
 
 const timeFmt = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' })
@@ -43,6 +44,8 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
   const workout = useLiveQuery(async () => (await db.workouts.get(workoutId)) ?? null, [workoutId])
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
   const [dialog, setDialog] = useState<Dialog>(null)
+  const [chartEx, setChartEx] = useState<Exercise | null>(null)
+  const [sorting, setSorting] = useState(false)
   const close = () => setDialog(null)
 
   if (workout === undefined || !sessions) return null
@@ -74,6 +77,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
         onAddSet: (ex) => mutateSession(active.id, (s) => ({ ...s, exercises: editSets.add(s.exercises, ex, true) })),
         onRemoveSet: (ex, set) =>
           mutateSession(active.id, (s) => ({ ...s, exercises: editSets.remove(s.exercises, ex, set) })),
+        onChart: setChartEx,
         onRemove: (ex) =>
           'inProgram' in ex && ex.inProgram
             ? setDialog({ kind: 'removeExercise', ex })
@@ -87,6 +91,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
           mutateWorkout(workoutId, (w) => ({ ...w, exercises: editSets.remove(w.exercises, ex, set) })),
         onRemove: (ex) => setDialog({ kind: 'removeExercise', ex }),
         onRename: (ex) => openDialog({ kind: 'rename', ex }),
+        onChart: setChartEx,
       }
 
   const exercises = active ? active.exercises : workout.exercises
@@ -155,18 +160,55 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
       )}
 
       {exercises.length > 0 && (
-        <ul className="flex flex-col gap-2.5">
-          {exercises.map((ex) => (
-            <ExerciseCard key={ex.id} ex={ex} session={!!active} h={h} />
-          ))}
-        </ul>
+        <div className="mb-2 flex items-center justify-between px-1">
+          <h2 className="text-[20px] font-bold">Упражнения</h2>
+          {!active && exercises.length > 1 && (
+            <button onClick={() => setSorting((x) => !x)} className="min-h-11 px-2 text-[16px] font-medium text-accent">
+              {sorting ? 'Готово' : 'Упорядочить'}
+            </button>
+          )}
+        </div>
       )}
 
-      <div className="mt-3">
-        <Button kind="secondary" onClick={() => openDialog({ kind: 'addExercise' })}>
-          + Упражнение
-        </Button>
-      </div>
+      {exercises.length > 0 &&
+        (sorting && !active ? (
+          <ul className="flex flex-col gap-2">
+            {workout.exercises.map((ex, i) => (
+              <li key={ex.id} className="flex min-h-14 items-center gap-2 rounded-2xl bg-card py-1.5 pr-2 pl-4">
+                <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{ex.name}</span>
+                <MoveButton
+                  label={`Поднять «${ex.name}»`}
+                  up
+                  disabled={i === 0}
+                  onClick={() =>
+                    mutateWorkout(workoutId, (w) => ({ ...w, exercises: editSets.move(w.exercises, i, -1) }))
+                  }
+                />
+                <MoveButton
+                  label={`Опустить «${ex.name}»`}
+                  disabled={i === workout.exercises.length - 1}
+                  onClick={() =>
+                    mutateWorkout(workoutId, (w) => ({ ...w, exercises: editSets.move(w.exercises, i, 1) }))
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="flex flex-col gap-2.5">
+            {exercises.map((ex) => (
+              <ExerciseCard key={ex.id} ex={ex} session={!!active} h={h} />
+            ))}
+          </ul>
+        ))}
+
+      {!sorting && (
+        <div className="mt-3">
+          <Button kind="secondary" onClick={() => openDialog({ kind: 'addExercise' })}>
+            + Упражнение
+          </Button>
+        </div>
+      )}
 
       {active && (
         <div className="mt-6 flex flex-col gap-2.5">
@@ -183,6 +225,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
       {!active && history.length > 0 && <History sessions={history} />}
 
       {/* ---------- панели ---------- */}
+      <ProgressSheet ex={chartEx} onClose={() => setChartEx(null)} />
       <NameSheet
         open={dialog?.kind === 'addExercise'}
         title="Новое упражнение"
@@ -332,6 +375,29 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
         onClose={close}
       />
     </div>
+  )
+}
+
+function MoveButton({
+  label,
+  up,
+  disabled,
+  onClick,
+}: {
+  label: string
+  up?: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className="grid size-11 shrink-0 place-items-center rounded-full bg-bg text-ink active:scale-95 disabled:opacity-25"
+    >
+      <IconChevron className={`size-5 ${up ? '-rotate-90' : 'rotate-90'}`} />
+    </button>
   )
 }
 

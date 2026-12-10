@@ -10,6 +10,7 @@ export interface ExerciseHandlers {
   onRemoveSet: (exId: string, setId: string) => void
   onRemove: (ex: Exercise | SessionExercise) => void
   onRename?: (ex: Exercise) => void
+  onChart: (ex: Exercise) => void
 }
 
 /** Упражнение: по нажатию раскрываются строки-подходы (вес и повторы) */
@@ -117,8 +118,9 @@ export function ExerciseCard({
               </div>
             ))}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <SmallButton onClick={() => h.onAddSet(ex.id)}>+ Подход</SmallButton>
+            <SmallButton onClick={() => h.onChart(ex)}>График</SmallButton>
             {h.onRename && <SmallButton onClick={() => h.onRename!(ex)}>Переименовать</SmallButton>}
             <SmallButton danger onClick={() => h.onRemove(ex)}>
               {session ? 'Убрать' : 'Удалить'}
