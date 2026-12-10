@@ -3,7 +3,7 @@ import { deleteHabit, saveHabit } from '../lib/actions'
 import { WEEKDAYS_SHORT, type DateKey } from '../lib/dates'
 import { ALL_DAYS, daysOn, HABIT_COLORS, HABIT_EMOJI, type Habit } from '../lib/habits'
 import { toast } from '../lib/toast'
-import { Button, Sheet } from './ui'
+import { Button, Segmented, Sheet } from './ui'
 
 /** Первый символ строки с учётом составных эмодзи (флаги, ✍️ и т. п.) */
 function firstGrapheme(s: string): string {
@@ -17,31 +17,52 @@ export function HabitForm({
   habit,
   today,
   onClose,
+  onDeleted,
 }: {
   open: boolean
   habit?: Habit
   today: DateKey
   onClose: () => void
+  onDeleted?: () => void
 }) {
   return (
     <Sheet open={open} onClose={onClose} title={habit ? 'Изменить привычку' : 'Новая привычка'}>
       {/* key пересоздаёт форму с чистыми полями при каждом открытии */}
-      {open && <HabitFormBody key={habit?.id ?? 'new'} habit={habit} today={today} onClose={onClose} />}
+      {open && (
+        <HabitFormBody key={habit?.id ?? 'new'} habit={habit} today={today} onClose={onClose} onDeleted={onDeleted} />
+      )}
     </Sheet>
   )
 }
 
-function HabitFormBody({ habit, today, onClose }: { habit?: Habit; today: DateKey; onClose: () => void }) {
+function HabitFormBody({
+  habit,
+  today,
+  onClose,
+  onDeleted,
+}: {
+  habit?: Habit
+  today: DateKey
+  onClose: () => void
+  onDeleted?: () => void
+}) {
   const initialDays = habit ? (daysOn(habit, today) ?? ALL_DAYS) : ALL_DAYS
   const [name, setName] = useState(habit?.name ?? '')
   const [emoji, setEmoji] = useState(habit?.emoji ?? HABIT_EMOJI[0])
-  const [color, setColor] = useState(() => habit?.color ?? HABIT_COLORS[Math.floor(Math.random() * HABIT_COLORS.length)])
+  const [color, setColor] = useState(
+    () => habit?.color ?? HABIT_COLORS[Math.floor(Math.random() * HABIT_COLORS.length)],
+  )
   const [mode, setMode] = useState<'daily' | 'days'>(initialDays.length === 7 ? 'daily' : 'days')
   const [days, setDays] = useState<number[]>(initialDays.length === 7 ? [1, 2, 3, 4, 5] : initialDays)
+  const [type, setType] = useState<'check' | 'count'>(habit?.type ?? 'check')
+  const [target, setTarget] = useState(habit?.type === 'count' ? String(habit.target).replace('.', ',') : '')
+  const [unit, setUnit] = useState(habit?.unit ?? '')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
 
   const finalDays = mode === 'daily' ? ALL_DAYS : days
+  const targetChanged =
+    !!habit && (type !== habit.type || (type === 'count' && Number(target.replace(',', '.')) !== habit.target))
   const scheduleChanged = !!habit && [...finalDays].sort().join() !== [...initialDays].sort().join()
 
   async function submit(e: FormEvent) {
@@ -49,7 +70,9 @@ function HabitFormBody({ habit, today, onClose }: { habit?: Habit; today: DateKe
     const n = name.trim()
     if (!n) return setError('Введите название')
     if (!finalDays.length) return setError('Выберите хотя бы один день')
-    await saveHabit({ name: n, emoji, color, days: finalDays }, habit, today)
+    const t = Number(target.replace(',', '.'))
+    if (type === 'count' && !(t > 0)) return setError('Укажите цель на день — число больше нуля')
+    await saveHabit({ name: n, emoji, color, days: finalDays, type, target: t, unit: unit.trim() }, habit, today)
     toast(habit ? 'Сохранено' : 'Привычка добавлена')
     onClose()
   }
@@ -58,6 +81,7 @@ function HabitFormBody({ habit, today, onClose }: { habit?: Habit; today: DateKe
     if (!habit) return
     await deleteHabit(habit.id)
     toast('Привычка удалена')
+    onDeleted?.()
     onClose()
   }
 
@@ -89,6 +113,55 @@ function HabitFormBody({ habit, today, onClose }: { habit?: Habit; today: DateKe
           />
         </label>
       </div>
+
+      <fieldset>
+        <legend className="mb-2 font-semibold">Как отмечать</legend>
+        <Segmented
+          value={type}
+          options={[
+            ['check', 'Галочка'],
+            ['count', 'Количество'],
+          ]}
+          onChange={(v) => {
+            setType(v)
+            setError('')
+          }}
+        />
+        {type === 'count' && (
+          <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-2">
+            <label className="text-[15px] text-mut">
+              Цель на день
+              <input
+                value={target}
+                onChange={(e) => {
+                  setTarget(e.target.value.replace(/[^0-9.,]/g, ''))
+                  setError('')
+                }}
+                inputMode="decimal"
+                placeholder="20"
+                className="mt-1 h-12 w-full rounded-xl border border-line bg-card px-3 text-[17px] text-ink outline-none focus:border-accent"
+              />
+            </label>
+            <label className="text-[15px] text-mut">
+              Единица
+              <input
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                maxLength={16}
+                placeholder="страниц"
+                className="mt-1 h-12 w-full rounded-xl border border-line bg-card px-3 text-[17px] text-ink outline-none focus:border-accent"
+              />
+            </label>
+          </div>
+        )}
+        {type === 'check' && <p className="mt-2 text-[14px] text-mut">Одно нажатие — выполнено.</p>}
+        {type === 'count' && (
+          <p className="mt-2 text-[14px] text-mut">Привычка выполнена, когда за день набрано не меньше цели.</p>
+        )}
+        {targetChanged && (
+          <p className="mt-1 text-[14px] text-mut">Новая цель начнёт действовать с сегодняшнего дня.</p>
+        )}
+      </fieldset>
 
       <fieldset>
         <legend className="mb-2 font-semibold">Иконка</legend>
@@ -141,27 +214,17 @@ function HabitFormBody({ habit, today, onClose }: { habit?: Habit; today: DateKe
 
       <fieldset>
         <legend className="mb-2 font-semibold">Расписание</legend>
-        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-line/70 p-1">
-          {(
-            [
-              ['daily', 'Каждый день'],
-              ['days', 'По дням недели'],
-            ] as const
-          ).map(([m, label]) => (
-            <button
-              type="button"
-              key={m}
-              onClick={() => {
-                setMode(m)
-                setError('')
-              }}
-              aria-pressed={mode === m}
-              className={`min-h-11 rounded-xl text-[15px] font-semibold ${mode === m ? 'bg-card shadow-sm' : 'text-mut'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          value={mode}
+          options={[
+            ['daily', 'Каждый день'],
+            ['days', 'По дням недели'],
+          ]}
+          onChange={(m) => {
+            setMode(m)
+            setError('')
+          }}
+        />
         {mode === 'days' && (
           <div className="mt-3 grid grid-cols-7 gap-1.5">
             {WEEKDAYS_SHORT.map((w, i) => {

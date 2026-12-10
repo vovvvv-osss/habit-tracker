@@ -1,11 +1,13 @@
-import { toggleHabit } from '../lib/actions'
+import { useState } from 'react'
+import { setHabitValue, toggleHabit } from '../lib/actions'
 import { needsBackupReminder } from '../lib/backup'
 import { setSetting } from '../lib/db'
 import { daysBetween, formatLong, plural, toKey, type DateKey } from '../lib/dates'
-import { computeStreaks, isScheduled, type Habit } from '../lib/habits'
+import { computeStreaks, formatNum, isScheduled, type Habit } from '../lib/habits'
 import { isStandalone, useHabitsData, useSetting } from '../lib/hooks'
 import { IconFlame, IconShare } from '../components/Icons'
-import { Button, CheckButton, ProgressRing } from '../components/ui'
+import { CountSheet } from '../components/CountSheet'
+import { Button, CheckButton, CountButton, ProgressRing } from '../components/ui'
 
 export function TodayScreen({
   today,
@@ -19,6 +21,7 @@ export function TodayScreen({
   const data = useHabitsData()
   const last = useSetting<string>('lastBackupAt')
   const snooze = useSetting<string | null>('backupSnoozeUntil')
+  const [countId, setCountId] = useState<string | null>(null)
 
   if (!data) return null
   const list = data.habits.filter((h) => isScheduled(h, today))
@@ -86,11 +89,13 @@ export function TodayScreen({
             {list.map((h) => {
               const done = data.done.get(h.id) ?? new Set<string>()
               const isDone = done.has(today)
+              const value = data.logs.get(h.id)?.get(today)?.value ?? 0
               const { current } = computeStreaks(h, done, today)
+              const streak = current > 0 ? `серия ${current}` : 'серия начнётся сегодня'
               return (
-                <li key={h.id} className="flex items-center gap-3 rounded-2xl bg-card py-2.5 pr-2.5 pl-3">
+                <li key={h.id} className="flex items-center gap-2 rounded-2xl bg-card py-2.5 pr-2.5 pl-3">
                   <span
-                    className="grid size-12 shrink-0 place-items-center rounded-xl text-2xl"
+                    className="mr-1 grid size-12 shrink-0 place-items-center rounded-xl text-2xl"
                     style={{ background: h.color + '26' }}
                     aria-hidden
                   >
@@ -100,18 +105,49 @@ export function TodayScreen({
                     <p className={`truncate text-[17px] font-semibold transition-colors ${isDone ? 'text-mut' : ''}`}>
                       {h.name}
                     </p>
-                    <p className="flex items-center gap-1 text-[14px] text-mut">
-                      <IconFlame className="size-4" />
-                      {current > 0 ? `серия ${current}` : 'серия начнётся сегодня'}
+                    <p className="flex items-center gap-1 truncate text-[14px] text-mut">
+                      <IconFlame className="size-4 shrink-0" />
+                      {h.type === 'count'
+                        ? `${formatNum(value)} из ${formatNum(h.target)} ${h.unit} · ${streak}`
+                        : streak}
                     </p>
                   </div>
-                  <CheckButton done={isDone} color={h.color} label={h.name} onToggle={() => toggleHabit(h, today)} />
+                  {h.type === 'count' ? (
+                    <>
+                      {!isDone && (
+                        <button
+                          onClick={() => setHabitValue(h, today, value + 1)}
+                          aria-label={`${h.name}: плюс один`}
+                          className="grid size-11 shrink-0 place-items-center rounded-full text-[24px] font-medium active:scale-95"
+                          style={{ background: h.color + '26', color: h.color }}
+                        >
+                          +
+                        </button>
+                      )}
+                      <CountButton
+                        value={value}
+                        target={h.target}
+                        color={h.color}
+                        label={h.name}
+                        onClick={() => setCountId(h.id)}
+                      />
+                    </>
+                  ) : (
+                    <CheckButton done={isDone} color={h.color} label={h.name} onToggle={() => toggleHabit(h, today)} />
+                  )}
                 </li>
               )
             })}
           </ul>
         )}
       </section>
+
+      <CountSheet
+        habit={data.habits.find((h) => h.id === countId)}
+        value={(countId && data.logs.get(countId)?.get(today)?.value) || 0}
+        date={today}
+        onClose={() => setCountId(null)}
+      />
     </div>
   )
 }

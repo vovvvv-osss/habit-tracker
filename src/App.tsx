@@ -5,6 +5,7 @@ import { IconHabits, IconMore, IconToday } from './components/Icons'
 import { Toaster } from './components/ui'
 import type { Habit } from './lib/habits'
 import { usePersistentStorage, useTheme, useToday } from './lib/hooks'
+import { HabitDetailScreen } from './screens/HabitDetailScreen'
 import { HabitsScreen } from './screens/HabitsScreen'
 import { MoreScreen } from './screens/MoreScreen'
 import { TodayScreen } from './screens/TodayScreen'
@@ -23,6 +24,7 @@ export default function App() {
   const persist = usePersistentStorage()
   useTheme()
 
+  const [detailId, setDetailId] = useState<string | null>(null)
   const [form, setForm] = useState<{ open: boolean; habit?: Habit }>({ open: false })
   const [exportOpen, setExportOpen] = useState(false)
   const closeForm = useCallback(() => setForm({ open: false }), [])
@@ -33,9 +35,24 @@ export default function App() {
     <div className="mx-auto min-h-dvh max-w-xl pt-safe pb-[calc(84px+env(safe-area-inset-bottom))]">
       <main>
         {tab === 'today' && <TodayScreen today={today} onAddHabit={addHabit} onBackup={() => setExportOpen(true)} />}
-        {tab === 'habits' && (
-          <HabitsScreen today={today} onAdd={addHabit} onEdit={(habit) => setForm({ open: true, habit })} />
-        )}
+        {tab === 'habits' &&
+          (detailId ? (
+            <HabitDetailScreen
+              habitId={detailId}
+              today={today}
+              onBack={() => setDetailId(null)}
+              onEdit={(habit) => setForm({ open: true, habit })}
+            />
+          ) : (
+            <HabitsScreen
+              today={today}
+              onAdd={addHabit}
+              onOpen={(h) => {
+                setDetailId(h.id)
+                window.scrollTo(0, 0)
+              }}
+            />
+          ))}
         {tab === 'more' && <MoreScreen persist={persist} onExport={() => setExportOpen(true)} />}
       </main>
 
@@ -49,6 +66,7 @@ export default function App() {
               key={id}
               onClick={() => {
                 setTab(id)
+                setDetailId(null)
                 window.scrollTo(0, 0)
               }}
               aria-current={tab === id ? 'page' : undefined}
@@ -63,7 +81,13 @@ export default function App() {
         </div>
       </nav>
 
-      <HabitForm open={form.open} habit={form.habit} today={today} onClose={closeForm} />
+      <HabitForm
+        open={form.open}
+        habit={form.habit}
+        today={today}
+        onClose={closeForm}
+        onDeleted={() => setDetailId(null)}
+      />
       <ExportSheet open={exportOpen} onClose={closeExport} />
       <Toaster />
     </div>

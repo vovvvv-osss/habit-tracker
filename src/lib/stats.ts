@@ -1,4 +1,4 @@
-import { addDays, fromKey, toKey, weekday, type DateKey } from './dates'
+import { addDays, toKey, weekday, type DateKey } from './dates'
 import { isScheduled, type Habit } from './habits'
 
 export interface Rate {
@@ -59,5 +59,3 @@ export function monthTitle(year: number, month0: number): string {
   const s = monthFmt.format(new Date(year, month0, 1)).replace(/\s*г\.?$/, '')
   return s[0].toUpperCase() + s.slice(1)
 }
-
-export { fromKey }

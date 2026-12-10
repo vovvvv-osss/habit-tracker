@@ -188,3 +188,71 @@ export function Group({ title, footer, children }: { title?: string; footer?: Re
     </section>
   )
 }
+
+/** Переключатель из 2–3 вариантов */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T
+  options: [T, string][]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div
+      className="grid gap-1 rounded-2xl bg-line/70 p-1"
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+    >
+      {options.map(([v, label]) => (
+        <button
+          type="button"
+          key={v}
+          onClick={() => onChange(v)}
+          aria-pressed={value === v}
+          className={`min-h-11 rounded-xl px-1 text-[15px] font-semibold ${value === v ? 'bg-card shadow-sm' : 'text-mut'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Кнопка количественной привычки: кольцо прогресса со значением внутри */
+export function CountButton({
+  value,
+  target,
+  color,
+  label,
+  onClick,
+}: {
+  value: number
+  target: number
+  color: string
+  label: string
+  onClick: () => void
+}) {
+  const done = value >= target
+  return (
+    <button
+      onClick={onClick}
+      aria-label={`${label}: ${value} из ${target}${done ? ', выполнено' : ''}. Изменить`}
+      className="grid size-13 shrink-0 place-items-center rounded-full"
+    >
+      {done ? (
+        <span
+          key="done"
+          className="anim-pop grid size-11 place-items-center rounded-full"
+          style={{ background: color }}
+        >
+          <IconCheck className="size-6 text-white" />
+        </span>
+      ) : (
+        <ProgressRing value={value / target} size={46} stroke={4.5} color={color}>
+          <span className="text-[13px] font-bold tabular-nums">{value > 999 ? '999+' : value}</span>
+        </ProgressRing>
+      )}
+    </button>
+  )
+}

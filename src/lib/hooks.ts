@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, setSetting } from './db'
 import { todayKey, type DateKey } from './dates'
-import { isLogDone, type Habit } from './habits'
+import { isLogDone, type Habit, type HabitLog } from './habits'
 
 /** Текущая дата; обновляется после полуночи и при возвращении в приложение */
 export function useToday(): DateKey {
@@ -22,7 +22,11 @@ export function useToday(): DateKey {
 }
 
 export interface HabitsData {
+  /** Активные привычки по порядку */
   habits: Habit[]
+  archived: Habit[]
+  /** Записи по привычкам: habitId → (дата → запись) */
+  logs: Map<string, Map<DateKey, HabitLog>>
   /** Для каждой привычки — множество выполненных дат */
   done: Map<string, Set<DateKey>>
 }
@@ -32,14 +36,23 @@ export function useHabitsData(): HabitsData | undefined {
   const logs = useLiveQuery(() => db.habitLogs.toArray(), [])
   return useMemo(() => {
     if (!habits || !logs) return undefined
+    const byHabit = new Map<string, Map<DateKey, HabitLog>>()
     const done = new Map<string, Set<DateKey>>()
     for (const l of logs) {
+      let m = byHabit.get(l.habitId)
+      if (!m) byHabit.set(l.habitId, (m = new Map()))
+      m.set(l.date, l)
       if (!isLogDone(l)) continue
       let s = done.get(l.habitId)
       if (!s) done.set(l.habitId, (s = new Set()))
       s.add(l.date)
     }
-    return { habits: habits.filter((h) => !h.archived), done }
+    return {
+      habits: habits.filter((h) => !h.archived),
+      archived: habits.filter((h) => h.archived),
+      logs: byHabit,
+      done,
+    }
   }, [habits, logs])
 }
 
