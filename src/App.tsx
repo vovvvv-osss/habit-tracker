@@ -1,20 +1,23 @@
 import { useCallback, useState, type ComponentType } from 'react'
 import { ExportSheet } from './components/Backup'
 import { HabitForm } from './components/HabitForm'
-import { IconHabits, IconMore, IconToday } from './components/Icons'
+import { IconHabits, IconMore, IconSport, IconToday } from './components/Icons'
 import { Toaster } from './components/ui'
 import type { Habit } from './lib/habits'
 import { usePersistentStorage, useTheme, useToday } from './lib/hooks'
 import { HabitDetailScreen } from './screens/HabitDetailScreen'
 import { HabitsScreen } from './screens/HabitsScreen'
 import { MoreScreen } from './screens/MoreScreen'
+import { SportScreen } from './screens/SportScreen'
 import { TodayScreen } from './screens/TodayScreen'
+import { WorkoutScreen } from './screens/WorkoutScreen'
 
-type Tab = 'today' | 'habits' | 'more'
+type Tab = 'today' | 'habits' | 'sport' | 'more'
 
 const TABS: { id: Tab; label: string; Icon: ComponentType<{ className?: string }> }[] = [
   { id: 'today', label: 'Сегодня', Icon: IconToday },
   { id: 'habits', label: 'Привычки', Icon: IconHabits },
+  { id: 'sport', label: 'Спорт', Icon: IconSport },
   { id: 'more', label: 'Ещё', Icon: IconMore },
 ]
 
@@ -25,6 +28,7 @@ export default function App() {
   useTheme()
 
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [workoutId, setWorkoutId] = useState<string | null>(null)
   const [form, setForm] = useState<{ open: boolean; habit?: Habit }>({ open: false })
   const [exportOpen, setExportOpen] = useState(false)
   const closeForm = useCallback(() => setForm({ open: false }), [])
@@ -53,6 +57,17 @@ export default function App() {
               }}
             />
           ))}
+        {tab === 'sport' &&
+          (workoutId ? (
+            <WorkoutScreen workoutId={workoutId} today={today} onBack={() => setWorkoutId(null)} />
+          ) : (
+            <SportScreen
+              onOpen={(id) => {
+                setWorkoutId(id)
+                window.scrollTo(0, 0)
+              }}
+            />
+          ))}
         {tab === 'more' && <MoreScreen persist={persist} onExport={() => setExportOpen(true)} />}
       </main>
 
@@ -60,13 +75,14 @@ export default function App() {
         aria-label="Разделы"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/90 pb-safe backdrop-blur-xl"
       >
-        <div className="mx-auto grid max-w-xl grid-cols-3">
+        <div className="mx-auto grid max-w-xl grid-cols-4">
           {TABS.map(({ id, label, Icon }) => (
             <button
               key={id}
               onClick={() => {
                 setTab(id)
                 setDetailId(null)
+                setWorkoutId(null)
                 window.scrollTo(0, 0)
               }}
               aria-current={tab === id ? 'page' : undefined}

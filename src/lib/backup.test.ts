@@ -20,7 +20,14 @@ const habit: Habit = {
 }
 
 beforeEach(async () => {
-  await Promise.all([db.habits.clear(), db.habitLogs.clear(), db.settings.clear(), db.tasks.clear()])
+  await Promise.all([
+    db.habits.clear(),
+    db.habitLogs.clear(),
+    db.settings.clear(),
+    db.tasks.clear(),
+    db.workouts.clear(),
+    db.sessions.clear(),
+  ])
 })
 
 describe('резервная копия', () => {
@@ -30,6 +37,13 @@ describe('резервная копия', () => {
     await setSetting('theme', 'dark')
     await setSetting('lastBackupAt', '2026-12-01T00:00:00.000Z')
     await db.tasks.put({ id: 't1', title: 'Купить молоко', date: '2026-12-02', done: false, createdAt: '' })
+    await db.workouts.put({
+      id: 'w1',
+      name: 'Грудь',
+      order: 0,
+      createdAt: '',
+      exercises: [{ id: 'e1', name: 'Жим лёжа', sets: [{ id: 's1', weight: 60, reps: 10 }] }],
+    })
 
     const json = JSON.stringify(await buildBackup())
     expect(json).not.toContain('lastBackupAt')
@@ -46,6 +60,7 @@ describe('резервная копия', () => {
     expect(await db.habits.toArray()).toEqual([habit])
     expect(await db.habitLogs.count()).toBe(1)
     expect((await db.tasks.get('t1'))?.title).toBe('Купить молоко')
+    expect((await db.workouts.get('w1'))?.exercises[0].sets[0].weight).toBe(60)
     expect(await getSetting('theme')).toBe('dark')
     // дата последней копии на этом устройстве сохраняется
     expect(await getSetting('lastBackupAt')).toBe('2026-12-01T00:00:00.000Z')
@@ -56,7 +71,10 @@ describe('резервная копия', () => {
       '{"app":"the-app","version":1,"exportedAt":"","data":{"habits":[],"habitLogs":[],"settings":[]}}',
     )
     expect(r.ok).toBe(true)
-    if (r.ok) expect(r.backup.data.tasks).toEqual([])
+    if (r.ok) {
+      expect(r.backup.data.tasks).toEqual([])
+      expect(r.backup.data.workouts).toEqual([])
+    }
   })
 
   it('отклоняет чужие и повреждённые файлы', () => {

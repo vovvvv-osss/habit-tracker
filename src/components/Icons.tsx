@@ -56,3 +56,8 @@ export const IconShare = ({ className }: P) => (
     <path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" />
   </svg>
 )
+export const IconSport = ({ className }: P) => (
+  <svg {...base} className={className}>
+    <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
+  </svg>
+)

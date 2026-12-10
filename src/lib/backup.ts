@@ -1,14 +1,15 @@
 import { db, type Setting } from './db'
 import { plural } from './dates'
 import type { Habit, HabitLog } from './habits'
+import type { Session, Workout } from './sport'
 import type { Task } from './tasks'
 
 export const BACKUP_APP = 'the-app'
 /**
  * Версия формата файла. Повышать при изменении структуры данных и добавлять миграцию в parseBackup.
- * 1 — привычки; 2 — + задачи
+ * 1 — привычки; 2 — + задачи; 3 — + спорт (тренировки и история)
  */
-export const BACKUP_VERSION = 2
+export const BACKUP_VERSION = 3
 
 /** Эти настройки относятся к самому устройству и в копию не попадают */
 const DEVICE_KEYS = ['lastBackupAt', 'backupSnoozeUntil']
@@ -22,21 +23,32 @@ export interface Backup {
     habitLogs: HabitLog[]
     settings: Setting[]
     tasks: Task[]
+    workouts: Workout[]
+    sessions: Session[]
   }
 }
 
 export async function buildBackup(): Promise<Backup> {
-  const [habits, habitLogs, settings, tasks] = await Promise.all([
+  const [habits, habitLogs, settings, tasks, workouts, sessions] = await Promise.all([
     db.habits.toArray(),
     db.habitLogs.toArray(),
     db.settings.toArray(),
     db.tasks.toArray(),
+    db.workouts.toArray(),
+    db.sessions.toArray(),
   ])
   return {
     app: BACKUP_APP,
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    data: { habits, habitLogs, settings: settings.filter((s) => !DEVICE_KEYS.includes(s.key)), tasks },
+    data: {
+      habits,
+      habitLogs,
+      settings: settings.filter((s) => !DEVICE_KEYS.includes(s.key)),
+      tasks,
+      workouts,
+      sessions,
+    },
   }
 }
 
@@ -101,18 +113,59 @@ export function parseBackup(text: string): ParseResult {
         DATE_RE.test(t.date) &&
         typeof t.done === 'boolean',
     )
-  if (!habitsOk || !logsOk || !settingsOk || !tasksOk) {
+  // Миграция: в версиях 1–2 спорта ещё не было
+  const workouts = raw.version >= 3 ? data.workouts : []
+  const sessions = raw.version >= 3 ? data.sessions : []
+  const exercisesOk = (list: unknown) =>
+    Array.isArray(list) &&
+    list.every((e) => isObj(e) && typeof e.id === 'string' && typeof e.name === 'string' && Array.isArray(e.sets))
+  const sportOk =
+    Array.isArray(workouts) &&
+    workouts.every(
+      (w) => isObj(w) && typeof w.id === 'string' && typeof w.name === 'string' && exercisesOk(w.exercises),
+    ) &&
+    Array.isArray(sessions) &&
+    sessions.every(
+      (x) =>
+        isObj(x) &&
+        typeof x.id === 'string' &&
+        typeof x.workoutId === 'string' &&
+        typeof x.date === 'string' &&
+        DATE_RE.test(x.date) &&
+        exercisesOk(x.exercises),
+    )
+  if (!habitsOk || !logsOk || !settingsOk || !tasksOk || !sportOk) {
     return { ok: false, error: 'Файл повреждён: некоторые записи имеют неверный формат.' }
   }
   const backup = raw as unknown as Backup
-  return { ok: true, backup: { ...backup, data: { ...backup.data, tasks: tasks as Task[] } } }
+  return {
+    ok: true,
+    backup: {
+      ...backup,
+      data: {
+        ...backup.data,
+        tasks: tasks as Task[],
+        workouts: workouts as Workout[],
+        sessions: sessions as Session[],
+      },
+    },
+  }
 }
 
 /** Полностью заменяет данные на устройстве данными из копии */
 export async function restoreBackup(b: Backup): Promise<void> {
-  await db.transaction('rw', [db.habits, db.habitLogs, db.settings, db.tasks], async () => {
+  await db.transaction('rw', [db.habits, db.habitLogs, db.settings, db.tasks, db.workouts, db.sessions], async () => {
     const keep = await db.settings.where('key').anyOf(DEVICE_KEYS).toArray()
-    await Promise.all([db.habits.clear(), db.habitLogs.clear(), db.settings.clear(), db.tasks.clear()])
+    await Promise.all([
+      db.habits.clear(),
+      db.habitLogs.clear(),
+      db.settings.clear(),
+      db.tasks.clear(),
+      db.workouts.clear(),
+      db.sessions.clear(),
+    ])
+    await db.workouts.bulkPut(b.data.workouts)
+    await db.sessions.bulkPut(b.data.sessions)
     await db.habits.bulkPut(b.data.habits)
     await db.habitLogs.bulkPut(b.data.habitLogs)
     await db.tasks.bulkPut(b.data.tasks)
@@ -137,13 +190,16 @@ export function needsBackupReminder(
   return now.getTime() - new Date(since).getTime() > 7 * 86_400_000
 }
 
-/** «3 привычки, 120 отметок, 5 задач» */
+/** «3 привычки, 120 отметок, 5 задач, 3 тренировки в программе, 10 в истории» */
 export function summary(b: Backup) {
   const h = b.data.habits.length
   const l = b.data.habitLogs.length
   const t = b.data.tasks.length
+  const w = b.data.workouts.length
+  const s = b.data.sessions.filter((x) => x.finishedAt).length
   return (
     `${h} ${plural(h, ['привычка', 'привычки', 'привычек'])}, ${l} ${plural(l, ['отметка', 'отметки', 'отметок'])}, ` +
-    `${t} ${plural(t, ['задача', 'задачи', 'задач'])}`
+    `${t} ${plural(t, ['задача', 'задачи', 'задач'])}, ${w} ${plural(w, ['тренировка', 'тренировки', 'тренировок'])} ` +
+    `в программе, ${s} в истории`
   )
 }
