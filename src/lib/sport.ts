@@ -1,20 +1,54 @@
 import { db, newId } from './db'
 import type { DateKey } from './dates'
 
-/** Подход: вес (кг, может быть пустым — свой вес) и повторы */
-export interface WSet {
-  id: string
+/** Вес (кг, может быть пустым — свой вес) и повторы */
+export interface Values {
   weight: number | null
   reps: number | null
-  /** Отмечен ли подход во время тренировки */
-  done?: boolean
 }
 
+/** Подход. В суперсете extra[k] — значения k-го упражнения-партнёра */
+export interface WSet extends Values {
+  id: string
+  /** Отмечен ли подход во время тренировки (одна галочка на весь суперсет) */
+  done?: boolean
+  extra?: Values[]
+}
+
+/** Упражнение-партнёр в суперсете */
+export interface Partner {
+  id: string
+  name: string
+}
+
+/**
+ * Упражнение. Если есть partners — это суперсет: сначала основное упражнение,
+ * сразу за ним партнёры (не больше двух: всего до трёх упражнений).
+ */
 export interface Exercise {
   id: string
   name: string
   sets: WSet[]
+  partners?: Partner[]
 }
+
+/** Всего упражнений в суперсете — не больше */
+export const SUPERSET_MAX = 3
+
+const EMPTY: Values = { weight: null, reps: null }
+
+/** Значения k-го упражнения подхода: 0 — основное, 1.. — партнёры */
+export const partValues = (s: WSet, k: number): Values =>
+  k === 0 ? { weight: s.weight, reps: s.reps } : (s.extra?.[k - 1] ?? EMPTY)
+
+/** Все упражнения суперсета по порядку (для обычного упражнения — одно) */
+export const parts = (e: Exercise): Partner[] => [{ id: e.id, name: e.name }, ...(e.partners ?? [])]
+
+/** «Жим лёжа + Разводка» */
+export const exerciseTitle = (e: Exercise) =>
+  parts(e)
+    .map((p) => p.name)
+    .join(' + ')
 
 /** Тренировка из программы (шаблон). Веса и повторы = значения с прошлого раза */
 export interface Workout {
@@ -42,7 +76,12 @@ export interface Session {
   exercises: SessionExercise[]
 }
 
-export const newSet = (from?: WSet): WSet => ({ id: newId(), weight: from?.weight ?? null, reps: from?.reps ?? null })
+/** Новый подход: значения копируются из from (если есть), для каждого партнёра — свои */
+export const newSet = (from?: WSet, partners = 0): WSet => {
+  const set: WSet = { id: newId(), weight: from?.weight ?? null, reps: from?.reps ?? null }
+  if (partners) set.extra = Array.from({ length: partners }, (_, k) => ({ ...(from?.extra?.[k] ?? EMPTY) }))
+  return set
+}
 
 /** «62,5» → 62.5; пусто или не число → null */
 export function parseNum(text: string): number | null {
@@ -55,8 +94,14 @@ export function parseNum(text: string): number | null {
 /** Число для поля ввода: 62.5 → «62,5» */
 export const numText = (n: number | null) => (n === null ? '' : String(n).replace('.', ','))
 
-/** «60×10», для упражнений без веса — «×10» */
-export const setLabel = (s: WSet) => `${s.weight === null ? '' : numText(s.weight)}×${s.reps ?? '—'}`
+const valuesLabel = (v: Values) => `${v.weight === null ? '' : numText(v.weight)}×${v.reps ?? '—'}`
+
+/** «60×10», без веса — «×10», суперсет — «60×10 + 14×12» */
+export const setLabel = (s: WSet, partners = 0) =>
+  Array.from({ length: partners + 1 }, (_, k) => valuesLabel(partValues(s, k))).join(' + ')
+
+/** Подписи всех подходов упражнения: «60×10 · 60×8» */
+export const setsLabel = (e: Exercise) => e.sets.map((s) => setLabel(s, e.partners?.length ?? 0)).join(' · ')
 
 export const countSets = (exercises: Exercise[]) => {
   let done = 0
@@ -81,7 +126,8 @@ export function sessionFromWorkout(w: Workout, date: DateKey, now: string): Sess
       id: e.id,
       name: e.name,
       inProgram: true,
-      sets: e.sets.map((s) => ({ id: newId(), weight: s.weight, reps: s.reps, done: false })),
+      ...(e.partners?.length ? { partners: e.partners.map((p) => ({ ...p })) } : {}),
+      sets: e.sets.map((s) => ({ ...newSet(s, e.partners?.length ?? 0), done: false })),
     })),
   }
 }
@@ -89,6 +135,8 @@ export function sessionFromWorkout(w: Workout, date: DateKey, now: string): Sess
 /**
  * Программа после тренировки: у упражнений программы веса, повторы и число подходов
  * берутся из этой тренировки. Упражнения, убранные «только сегодня», остаются как были.
+ * В суперсетах значения берутся только для партнёров из программы; партнёр, убранный
+ * «только сегодня», сохраняет прежние значения, а добавленный «только сегодня» в программу не попадает.
  */
 export function workoutAfterSession(w: Workout, s: Session): Workout {
   const byId = new Map(s.exercises.filter((e) => e.inProgram).map((e) => [e.id, e]))
@@ -96,7 +144,21 @@ export function workoutAfterSession(w: Workout, s: Session): Workout {
     ...w,
     exercises: w.exercises.map((e) => {
       const se = byId.get(e.id)
-      return se ? { ...e, sets: se.sets.map((x) => ({ id: newId(), weight: x.weight, reps: x.reps })) } : e
+      if (!se) return e
+      const tp = e.partners ?? []
+      const sp = se.partners ?? []
+      const sets = se.sets.map((x, i): WSet => {
+        const set: WSet = { id: newId(), weight: x.weight, reps: x.reps }
+        if (tp.length) {
+          const old = e.sets[i] ?? e.sets.at(-1)
+          set.extra = tp.map((p, k) => {
+            const j = sp.findIndex((q) => q.id === p.id)
+            return { ...(j >= 0 ? partValues(x, j + 1) : (old?.extra?.[k] ?? EMPTY)) }
+          })
+        }
+        return set
+      })
+      return { ...e, sets }
     }),
   }
 }
@@ -138,7 +200,13 @@ export function exerciseHistory(
 ): { metric: 'weight' | 'reps'; points: ProgressPoint[] } {
   const rows: { s: Session; sets: WSet[] }[] = []
   for (const s of [...sessions].filter((x) => x.finishedAt).sort((a, b) => a.startedAt.localeCompare(b.startedAt))) {
-    const all = s.exercises.filter((e) => e.id === ex.id || sameName(e.name, ex.name)).flatMap((e) => e.sets)
+    // упражнение может быть и основным, и партнёром в суперсете
+    const all: WSet[] = []
+    for (const e of s.exercises)
+      parts(e).forEach((p, k) => {
+        if (p.id === ex.id || sameName(p.name, ex.name))
+          for (const x of e.sets) all.push({ id: x.id, ...partValues(x, k), done: x.done })
+      })
     const done = all.filter((x) => x.done)
     const sets = (done.length ? done : all).filter((x) => x.weight !== null || x.reps !== null)
     if (sets.length) rows.push({ s, sets })
@@ -232,6 +300,34 @@ export async function removeSessionExercise(s: Session, exerciseId: string, from
   })
 }
 
+/** Добавить упражнение в суперсет во время тренировки: только сегодня или ещё и в программу */
+export async function addSessionPartner(s: Session, exId: string, name: string, toProgram: boolean): Promise<void> {
+  const partner = { id: newId(), name }
+  const inProgram = s.exercises.find((e) => e.id === exId)?.inProgram
+  await db.transaction('rw', db.workouts, db.sessions, async () => {
+    await mutateSession(s.id, (x) => ({ ...x, exercises: editSets.addPartner(x.exercises, exId, partner) }))
+    if (toProgram && inProgram)
+      await mutateWorkout(s.workoutId, (w) => ({ ...w, exercises: editSets.addPartner(w.exercises, exId, partner) }))
+  })
+}
+
+/** Убрать упражнение из суперсета во время тренировки: только сегодня или ещё и из программы */
+export async function removeSessionPartner(
+  s: Session,
+  exId: string,
+  partnerId: string,
+  fromProgram: boolean,
+): Promise<void> {
+  await db.transaction('rw', db.workouts, db.sessions, async () => {
+    await mutateSession(s.id, (x) => ({ ...x, exercises: editSets.removePartner(x.exercises, exId, partnerId) }))
+    if (fromProgram)
+      await mutateWorkout(s.workoutId, (w) => ({
+        ...w,
+        exercises: editSets.removePartner(w.exercises, exId, partnerId),
+      }))
+  })
+}
+
 /** Изменения внутри списка упражнений (общие для программы и тренировки) */
 export const editSets = {
   update<T extends Exercise>(list: T[], exId: string, setId: string, patch: Partial<WSet>): T[] {
@@ -239,11 +335,68 @@ export const editSets = {
       e.id === exId ? { ...e, sets: e.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)) } : e,
     )
   },
+  /** Изменить значения k-го упражнения подхода (0 — основное, 1.. — партнёры) или галочку */
+  updatePart<T extends Exercise>(list: T[], exId: string, setId: string, k: number, patch: Partial<Values>): T[] {
+    return list.map((e) => {
+      if (e.id !== exId) return e
+      const n = e.partners?.length ?? 0
+      return {
+        ...e,
+        sets: e.sets.map((s) => {
+          if (s.id !== setId) return s
+          if (k === 0) return { ...s, ...patch }
+          const extra = Array.from({ length: n }, (_, i) => ({ ...(s.extra?.[i] ?? EMPTY) }))
+          extra[k - 1] = { ...extra[k - 1], ...patch }
+          return { ...s, extra }
+        }),
+      }
+    })
+  },
   add<T extends Exercise>(list: T[], exId: string, withDone: boolean): T[] {
     return list.map((e) => {
       if (e.id !== exId) return e
-      const set = newSet(e.sets.at(-1))
+      const set = newSet(e.sets.at(-1), e.partners?.length ?? 0)
       return { ...e, sets: [...e.sets, withDone ? { ...set, done: false } : set] }
+    })
+  },
+  /** Добавить упражнение в суперсет (у всех подходов появляются пустые значения для него) */
+  addPartner<T extends Exercise>(list: T[], exId: string, partner: Partner): T[] {
+    return list.map((e) => {
+      if (e.id !== exId || parts(e).length >= SUPERSET_MAX) return e
+      const n = e.partners?.length ?? 0
+      return {
+        ...e,
+        partners: [...(e.partners ?? []), partner],
+        sets: e.sets.map((s) => ({
+          ...s,
+          extra: [...Array.from({ length: n }, (_, i) => ({ ...(s.extra?.[i] ?? EMPTY) })), { ...EMPTY }],
+        })),
+      }
+    })
+  },
+  /** Убрать упражнение из суперсета */
+  removePartner<T extends Exercise>(list: T[], exId: string, partnerId: string): T[] {
+    return list.map((e) => {
+      const k = e.id === exId ? (e.partners ?? []).findIndex((p) => p.id === partnerId) : -1
+      if (k < 0) return e
+      const partners = e.partners!.filter((_, i) => i !== k)
+      const sets = e.sets.map((s) => {
+        const { extra, ...rest } = s
+        const left = (extra ?? []).filter((_, i) => i !== k)
+        return partners.length ? { ...rest, extra: left } : rest
+      })
+      if (partners.length) return { ...e, partners, sets }
+      const { partners: _drop, ...plain } = e
+      void _drop
+      return { ...plain, sets } as T
+    })
+  },
+  /** Переименовать основное упражнение или партнёра по id */
+  renamePart<T extends Exercise>(list: T[], exId: string, partId: string, name: string): T[] {
+    return list.map((e) => {
+      if (e.id !== exId) return e
+      if (partId === e.id) return { ...e, name }
+      return { ...e, partners: (e.partners ?? []).map((p) => (p.id === partId ? { ...p, name } : p)) }
     })
   },
   remove<T extends Exercise>(list: T[], exId: string, setId: string): T[] {

@@ -70,7 +70,7 @@ function ProgressBody({ ex }: { ex: { id: string; name: string } }) {
                 <span className="text-[15px] first-letter:uppercase">{formatShortDay(p.date)}</span>
                 <span className="font-semibold tabular-nums">{fmt(p.value)}</span>
               </div>
-              <p className="text-[14px] text-mut tabular-nums">{p.sets.map(setLabel).join(' · ')}</p>
+              <p className="text-[14px] text-mut tabular-nums">{p.sets.map((x) => setLabel(x)).join(' · ')}</p>
             </li>
           ))}
         </ul>
@@ -232,7 +232,9 @@ function LineChart({ points, format }: { points: ProgressPoint[]; format: (v: nu
         >
           <p className="text-[17px] leading-tight font-bold tabular-nums">{format(a.value)}</p>
           <p className="text-[13px] text-mut first-letter:uppercase">{formatShortDay(a.date)}</p>
-          <p className="mt-0.5 truncate text-[13px] text-mut tabular-nums">{a.sets.map(setLabel).join(' · ')}</p>
+          <p className="mt-0.5 truncate text-[13px] text-mut tabular-nums">
+            {a.sets.map((x) => setLabel(x)).join(' · ')}
+          </p>
         </div>
       )}
     </div>

@@ -1,19 +1,34 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { releaseKeyboard } from '../lib/keyboard'
-import { numText, parseNum, setLabel, type Exercise, type SessionExercise, type WSet } from '../lib/sport'
+import {
+  exerciseTitle,
+  numText,
+  parseNum,
+  partValues,
+  parts,
+  setsLabel,
+  SUPERSET_MAX,
+  type Exercise,
+  type SessionExercise,
+  type Values,
+} from '../lib/sport'
 import { IconCheck, IconChevron } from './Icons'
 import { Button, Sheet } from './ui'
 
 export interface ExerciseHandlers {
-  onSetChange: (exId: string, setId: string, patch: Partial<WSet>) => void
+  onToggleDone: (exId: string, setId: string, done: boolean) => void
+  /** k — номер упражнения в суперсете: 0 — основное, 1.. — партнёры */
+  onValueChange: (exId: string, setId: string, k: number, patch: Partial<Values>) => void
   onAddSet: (exId: string) => void
   onRemoveSet: (exId: string, setId: string) => void
   onRemove: (ex: Exercise | SessionExercise) => void
   onRename?: (ex: Exercise) => void
   onChart: (ex: Exercise) => void
+  onAddPartner: (ex: Exercise) => void
+  onRemovePartner: (ex: Exercise) => void
 }
 
-/** Упражнение: по нажатию раскрываются строки-подходы (вес и повторы) */
+/** Упражнение (или суперсет): по нажатию раскрываются подходы — вес и повторы каждого упражнения */
 export function ExerciseCard({
   ex,
   session,
@@ -25,11 +40,22 @@ export function ExerciseCard({
   h: ExerciseHandlers
 }) {
   const [open, setOpen] = useState(false)
+  const list = parts(ex)
+  const superset = list.length > 1
   const done = ex.sets.filter((s) => s.done).length
   const all = session && ex.sets.length > 0 && done === ex.sets.length
-  const cols = session
-    ? 'grid-cols-[44px_22px_minmax(0,1fr)_minmax(0,1fr)_40px]'
-    : 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_40px]'
+  const empty = ex.sets.every((s) =>
+    list.every((_, k) => partValues(s, k).weight === null && partValues(s, k).reps === null),
+  )
+
+  const actions: { label: string; danger?: boolean; onClick: () => void }[] = [
+    { label: '+ Подход', onClick: () => h.onAddSet(ex.id) },
+    { label: 'График', onClick: () => h.onChart(ex) },
+  ]
+  if (list.length < SUPERSET_MAX) actions.push({ label: '+ Суперсет', onClick: () => h.onAddPartner(ex) })
+  if (h.onRename) actions.push({ label: 'Переименовать', onClick: () => h.onRename!(ex) })
+  if (superset) actions.push({ label: 'Убрать из суперсета', onClick: () => h.onRemovePartner(ex) })
+  actions.push({ label: session ? 'Убрать' : 'Удалить', danger: true, onClick: () => h.onRemove(ex) })
 
   return (
     <li className="rounded-2xl bg-card">
@@ -39,13 +65,12 @@ export function ExerciseCard({
         className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left"
       >
         <span className="min-w-0 flex-1">
-          <span className={`block text-[17px] font-semibold ${all ? 'text-mut' : ''}`}>{ex.name}</span>
+          {superset && <span className="block text-[13px] font-semibold text-accent">Суперсет</span>}
+          <span className={`block text-[17px] leading-snug font-semibold ${all ? 'text-mut' : ''}`}>
+            {exerciseTitle(ex)}
+          </span>
           <span className="block truncate text-[14px] text-mut tabular-nums">
-            {!ex.sets.length
-              ? 'Подходов пока нет'
-              : ex.sets.every((x) => x.weight === null && x.reps === null)
-                ? 'Впишите вес и повторы'
-                : ex.sets.map(setLabel).join(' · ')}
+            {!ex.sets.length ? 'Подходов пока нет' : empty ? 'Впишите вес и повторы' : setsLabel(ex)}
           </span>
         </span>
         {session &&
@@ -64,26 +89,30 @@ export function ExerciseCard({
       {open && (
         <div className="px-3 pb-3">
           {ex.sets.length > 0 && (
-            <div className={`grid ${cols} items-center gap-x-2 px-1 pb-1 text-[13px] text-mut`}>
-              {session && <span />}
-              <span>№</span>
-              <span className="text-center">Вес, кг</span>
-              <span className="text-center">Повторы</span>
-              <span />
+            <div className="flex items-center gap-2 px-1 pb-1 text-[13px] text-mut">
+              {session && <span className="w-11 shrink-0" />}
+              <span className="w-[22px] shrink-0 text-center">№</span>
+              <span className="grid flex-1 grid-cols-2 gap-2 text-center">
+                <span>Вес, кг</span>
+                <span>Повторы</span>
+              </span>
+              <span className="w-10 shrink-0" />
             </div>
           )}
           <div className="flex flex-col gap-1.5">
             {ex.sets.map((s, i) => (
               <div
                 key={s.id}
-                className={`grid ${cols} items-center gap-x-2 rounded-xl px-1 py-0.5 ${s.done ? 'bg-accent/10' : ''}`}
+                className={`flex items-center gap-2 rounded-xl px-1 ${superset ? 'border border-line py-1.5' : 'py-0.5'} ${
+                  s.done ? 'border-transparent bg-accent/10' : ''
+                }`}
               >
                 {session && (
                   <button
-                    onClick={() => h.onSetChange(ex.id, s.id, { done: !s.done })}
+                    onClick={() => h.onToggleDone(ex.id, s.id, !s.done)}
                     aria-pressed={!!s.done}
                     aria-label={`Подход ${i + 1}: ${s.done ? 'сделан, нажмите, чтобы снять' : 'отметить сделанным'}`}
-                    className="grid size-11 place-items-center"
+                    className="grid size-11 shrink-0 place-items-center"
                   >
                     <span
                       className={`grid size-7 place-items-center rounded-full border-2 transition-colors ${
@@ -94,24 +123,40 @@ export function ExerciseCard({
                     </span>
                   </button>
                 )}
-                <span className="text-center text-[15px] font-semibold text-mut tabular-nums">{i + 1}</span>
-                <NumInput
-                  label={`Подход ${i + 1}, вес в кг`}
-                  value={s.weight}
-                  decimal
-                  placeholder="—"
-                  onChange={(v) => h.onSetChange(ex.id, s.id, { weight: v })}
-                />
-                <NumInput
-                  label={`Подход ${i + 1}, повторы`}
-                  value={s.reps}
-                  placeholder="0"
-                  onChange={(v) => h.onSetChange(ex.id, s.id, { reps: v === null ? null : Math.round(v) })}
-                />
+                <span className="w-[22px] shrink-0 text-center text-[15px] font-semibold text-mut tabular-nums">
+                  {i + 1}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  {list.map((p, k) => {
+                    const v = partValues(s, k)
+                    return (
+                      <div key={p.id}>
+                        {superset && <p className="truncate px-1 text-[13px] text-mut">{p.name}</p>}
+                        <div className="grid grid-cols-2 gap-2">
+                          <NumInput
+                            label={`Подход ${i + 1}, ${p.name}, вес в кг`}
+                            value={v.weight}
+                            decimal
+                            placeholder="—"
+                            onChange={(x) => h.onValueChange(ex.id, s.id, k, { weight: x })}
+                          />
+                          <NumInput
+                            label={`Подход ${i + 1}, ${p.name}, повторы`}
+                            value={v.reps}
+                            placeholder="0"
+                            onChange={(x) =>
+                              h.onValueChange(ex.id, s.id, k, { reps: x === null ? null : Math.round(x) })
+                            }
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
                 <button
                   onClick={() => h.onRemoveSet(ex.id, s.id)}
                   aria-label={`Удалить подход ${i + 1}`}
-                  className="grid size-10 place-items-center rounded-full text-[22px] leading-none text-mut active:bg-line/60"
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-[22px] leading-none text-mut active:bg-line/60"
                 >
                   ×
                 </button>
@@ -119,12 +164,11 @@ export function ExerciseCard({
             ))}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <SmallButton onClick={() => h.onAddSet(ex.id)}>+ Подход</SmallButton>
-            <SmallButton onClick={() => h.onChart(ex)}>График</SmallButton>
-            {h.onRename && <SmallButton onClick={() => h.onRename!(ex)}>Переименовать</SmallButton>}
-            <SmallButton danger onClick={() => h.onRemove(ex)}>
-              {session ? 'Убрать' : 'Удалить'}
-            </SmallButton>
+            {actions.map((a) => (
+              <SmallButton key={a.label} danger={a.danger} onClick={a.onClick}>
+                {a.label}
+              </SmallButton>
+            ))}
           </div>
         </div>
       )}

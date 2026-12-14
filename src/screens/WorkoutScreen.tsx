@@ -13,11 +13,16 @@ import {
   finishSession,
   mutateSession,
   mutateWorkout,
+  addSessionPartner,
+  exerciseTitle,
   newSet,
+  parts,
   removeSessionExercise,
-  setLabel,
+  removeSessionPartner,
+  setsLabel,
   startSession,
   type Exercise,
+  type Partner,
   type Session,
   type SessionExercise,
 } from '../lib/sport'
@@ -29,9 +34,14 @@ import { Button } from '../components/ui'
 
 const timeFmt = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' })
 
+type Purpose = 'chart' | 'rename' | 'removePartner'
+
 type Dialog =
   | { kind: 'addExercise' }
-  | { kind: 'rename'; ex: Exercise }
+  | { kind: 'rename'; ex: Exercise; partId: string }
+  | { kind: 'addPartner'; ex: Exercise | SessionExercise }
+  | { kind: 'pickPart'; ex: Exercise; purpose: Purpose }
+  | { kind: 'removePartner'; ex: Exercise | SessionExercise; partner: Partner }
   | { kind: 'removeExercise'; ex: Exercise | SessionExercise }
   | { kind: 'finish' }
   | { kind: 'cancel' }
@@ -44,7 +54,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
   const workout = useLiveQuery(async () => (await db.workouts.get(workoutId)) ?? null, [workoutId])
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [chartEx, setChartEx] = useState<Exercise | null>(null)
+  const [chartEx, setChartEx] = useState<Partner | null>(null)
   const [sorting, setSorting] = useState(false)
   const close = () => setDialog(null)
 
@@ -65,33 +75,56 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
 
   const openDialog = (d: Dialog) => {
-    if (d && (d.kind === 'addExercise' || d.kind === 'rename' || d.kind === 'editWorkout')) primeKeyboard()
+    if (d && (d.kind === 'addExercise' || d.kind === 'rename' || d.kind === 'editWorkout' || d.kind === 'addPartner'))
+      primeKeyboard()
     setDialog(d)
   }
 
+  // В суперсете сначала спрашиваем, о каком упражнении речь
+  const act = (ex: Exercise, purpose: Purpose, part: Partner) => {
+    if (purpose === 'chart') setChartEx(part)
+    else if (purpose === 'rename') openDialog({ kind: 'rename', ex, partId: part.id })
+    else if (active && !workout.exercises.find((e) => e.id === ex.id)?.partners?.some((p) => p.id === part.id))
+      void removeSessionPartner(active, ex.id, part.id, false) // партнёр только на сегодня — убираем без вопроса
+    else setDialog({ kind: 'removePartner', ex, partner: part })
+  }
+  const choosePart = (ex: Exercise, purpose: Purpose) => {
+    const list = purpose === 'removePartner' ? (ex.partners ?? []) : parts(ex)
+    if (list.length === 1) act(ex, purpose, list[0])
+    else setDialog({ kind: 'pickPart', ex, purpose })
+  }
+
   // Изменения подходов: во время тренировки — в тренировке, иначе — в программе
+  const common = {
+    onChart: (ex: Exercise) => choosePart(ex, 'chart'),
+    onAddPartner: (ex: Exercise) => openDialog({ kind: 'addPartner', ex }),
+    onRemovePartner: (ex: Exercise) => choosePart(ex, 'removePartner'),
+  }
   const h: ExerciseHandlers = active
     ? {
-        onSetChange: (ex, set, patch) =>
-          mutateSession(active.id, (s) => ({ ...s, exercises: editSets.update(s.exercises, ex, set, patch) })),
+        ...common,
+        onToggleDone: (ex, set, done) =>
+          mutateSession(active.id, (s) => ({ ...s, exercises: editSets.update(s.exercises, ex, set, { done }) })),
+        onValueChange: (ex, set, k, patch) =>
+          mutateSession(active.id, (s) => ({ ...s, exercises: editSets.updatePart(s.exercises, ex, set, k, patch) })),
         onAddSet: (ex) => mutateSession(active.id, (s) => ({ ...s, exercises: editSets.add(s.exercises, ex, true) })),
         onRemoveSet: (ex, set) =>
           mutateSession(active.id, (s) => ({ ...s, exercises: editSets.remove(s.exercises, ex, set) })),
-        onChart: setChartEx,
         onRemove: (ex) =>
           'inProgram' in ex && ex.inProgram
             ? setDialog({ kind: 'removeExercise', ex })
             : removeSessionExercise(active, ex.id, false),
       }
     : {
-        onSetChange: (ex, set, patch) =>
-          mutateWorkout(workoutId, (w) => ({ ...w, exercises: editSets.update(w.exercises, ex, set, patch) })),
+        ...common,
+        onToggleDone: () => {},
+        onValueChange: (ex, set, k, patch) =>
+          mutateWorkout(workoutId, (w) => ({ ...w, exercises: editSets.updatePart(w.exercises, ex, set, k, patch) })),
         onAddSet: (ex) => mutateWorkout(workoutId, (w) => ({ ...w, exercises: editSets.add(w.exercises, ex, false) })),
         onRemoveSet: (ex, set) =>
           mutateWorkout(workoutId, (w) => ({ ...w, exercises: editSets.remove(w.exercises, ex, set) })),
         onRemove: (ex) => setDialog({ kind: 'removeExercise', ex }),
-        onRename: (ex) => openDialog({ kind: 'rename', ex }),
-        onChart: setChartEx,
+        onRename: (ex) => choosePart(ex, 'rename'),
       }
 
   const exercises = active ? active.exercises : workout.exercises
@@ -175,7 +208,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
           <ul className="flex flex-col gap-2">
             {workout.exercises.map((ex, i) => (
               <li key={ex.id} className="flex min-h-14 items-center gap-2 rounded-2xl bg-card py-1.5 pr-2 pl-4">
-                <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{ex.name}</span>
+                <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{exerciseTitle(ex)}</span>
                 <MoveButton
                   label={`Поднять «${ex.name}»`}
                   up
@@ -227,6 +260,103 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
       {/* ---------- панели ---------- */}
       <ProgressSheet ex={chartEx} onClose={() => setChartEx(null)} />
       <NameSheet
+        open={dialog?.kind === 'addPartner'}
+        title="Упражнение в суперсет"
+        placeholder="Например, разводка гантелей"
+        hint={
+          dialog?.kind === 'addPartner'
+            ? `Будет выполняться сразу после «${parts(dialog.ex).at(-1)!.name}» в каждом подходе.` +
+              (active && 'inProgram' in dialog.ex && dialog.ex.inProgram
+                ? ' Добавить только в сегодняшнюю тренировку или ещё и в программу?'
+                : '')
+            : undefined
+        }
+        actions={
+          dialog?.kind !== 'addPartner'
+            ? []
+            : active
+              ? 'inProgram' in dialog.ex && dialog.ex.inProgram
+                ? [
+                    {
+                      label: 'Только сегодня',
+                      kind: 'secondary',
+                      onSubmit: (n) => addSessionPartner(active, dialog.ex.id, n, false),
+                    },
+                    {
+                      label: 'Добавить в программу',
+                      onSubmit: (n) => addSessionPartner(active, dialog.ex.id, n, true),
+                    },
+                  ]
+                : [{ label: 'Добавить', onSubmit: (n) => addSessionPartner(active, dialog.ex.id, n, false) }]
+              : [
+                  {
+                    label: 'Добавить',
+                    onSubmit: (n) =>
+                      mutateWorkout(workoutId, (w) => ({
+                        ...w,
+                        exercises: editSets.addPartner(w.exercises, dialog.ex.id, { id: newId(), name: n }),
+                      })),
+                  },
+                ]
+        }
+        onClose={close}
+      />
+      <ActionSheet
+        open={dialog?.kind === 'pickPart'}
+        title={
+          dialog?.kind === 'pickPart'
+            ? {
+                chart: 'График какого упражнения?',
+                rename: 'Какое упражнение переименовать?',
+                removePartner: 'Какое упражнение убрать из суперсета?',
+              }[dialog.purpose]
+            : ''
+        }
+        actions={
+          dialog?.kind === 'pickPart'
+            ? (dialog.purpose === 'removePartner' ? (dialog.ex.partners ?? []) : parts(dialog.ex)).map((p) => ({
+                label: p.name,
+                onClick: () => act(dialog.ex, dialog.purpose, p),
+              }))
+            : []
+        }
+        onClose={() => setDialog((d) => (d?.kind === 'pickPart' ? null : d))}
+      />
+      <ActionSheet
+        open={dialog?.kind === 'removePartner'}
+        title={dialog?.kind === 'removePartner' ? `Убрать «${dialog.partner.name}» из суперсета?` : ''}
+        text={active ? undefined : 'Останется обычное упражнение без него.'}
+        actions={
+          dialog?.kind !== 'removePartner'
+            ? []
+            : active
+              ? [
+                  {
+                    label: 'Только сегодня',
+                    onClick: () => removeSessionPartner(active, dialog.ex.id, dialog.partner.id, false),
+                  },
+                  {
+                    label: 'Убрать из программы',
+                    kind: 'danger',
+                    onClick: () => removeSessionPartner(active, dialog.ex.id, dialog.partner.id, true),
+                  },
+                ]
+              : [
+                  {
+                    label: 'Убрать',
+                    kind: 'danger',
+                    onClick: () =>
+                      mutateWorkout(workoutId, (w) => ({
+                        ...w,
+                        exercises: editSets.removePartner(w.exercises, dialog.ex.id, dialog.partner.id),
+                      })),
+                  },
+                  { label: 'Отмена', onClick: () => {} },
+                ]
+        }
+        onClose={close}
+      />
+      <NameSheet
         open={dialog?.kind === 'addExercise'}
         title="Новое упражнение"
         placeholder="Например, жим лёжа"
@@ -253,7 +383,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
       <NameSheet
         open={dialog?.kind === 'rename'}
         title="Переименовать упражнение"
-        initial={dialog?.kind === 'rename' ? dialog.ex.name : ''}
+        initial={dialog?.kind === 'rename' ? (parts(dialog.ex).find((p) => p.id === dialog.partId)?.name ?? '') : ''}
         placeholder="Название"
         actions={[
           {
@@ -262,7 +392,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
               if (dialog?.kind !== 'rename') return
               await mutateWorkout(workoutId, (w) => ({
                 ...w,
-                exercises: editSets.rename(w.exercises, dialog.ex.id, n),
+                exercises: editSets.renamePart(w.exercises, dialog.ex.id, dialog.partId, n),
               }))
             },
           },
@@ -307,7 +437,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
       />
       <ActionSheet
         open={dialog?.kind === 'removeExercise'}
-        title={dialog?.kind === 'removeExercise' ? `Убрать «${dialog.ex.name}»?` : ''}
+        title={dialog?.kind === 'removeExercise' ? `Убрать «${exerciseTitle(dialog.ex)}»?` : ''}
         text={active ? undefined : 'Упражнение удалится из программы.'}
         actions={
           dialog?.kind !== 'removeExercise'
@@ -438,10 +568,8 @@ function History({ sessions }: { sessions: Session[] }) {
                 <ul className="px-4 pb-3 text-[15px]">
                   {s.exercises.map((e) => (
                     <li key={e.id} className="flex gap-3 border-t border-line py-2">
-                      <span className="min-w-0 flex-1">{e.name}</span>
-                      <span className="text-right text-mut tabular-nums">
-                        {e.sets.length ? e.sets.map(setLabel).join(' · ') : '—'}
-                      </span>
+                      <span className="min-w-0 flex-1">{exerciseTitle(e)}</span>
+                      <span className="text-right text-mut tabular-nums">{e.sets.length ? setsLabel(e) : '—'}</span>
                     </li>
                   ))}
                 </ul>
