@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, setSetting } from './db'
 import { todayKey, type DateKey } from './dates'
+import type { Goal } from './goals'
 import { isLogDone, type Habit, type HabitLog } from './habits'
 import type { Task } from './tasks'
 
@@ -55,6 +56,11 @@ export function useHabitsData(): HabitsData | undefined {
       done,
     }
   }, [habits, logs])
+}
+
+/** Все цели (обновляется само при изменениях) */
+export function useGoals(): Goal[] | undefined {
+  return useLiveQuery(() => db.goals.toArray(), [])
 }
 
 /** Все задачи (обновляется само при изменениях) */

@@ -4,12 +4,15 @@ import { needsBackupReminder } from '../lib/backup'
 import { setSetting } from '../lib/db'
 import { daysBetween, formatLong, plural, toKey, type DateKey } from '../lib/dates'
 import { computeStreaks, formatNum, isScheduled, type Habit } from '../lib/habits'
-import { isStandalone, useHabitsData, useSetting, useTasks } from '../lib/hooks'
+import { upcomingSteps, type Step } from '../lib/goals'
+import { isStandalone, useGoals, useHabitsData, useSetting, useTasks } from '../lib/hooks'
 import { primeKeyboard } from '../lib/keyboard'
 import { tasksForDay, upcomingTasks, type Task } from '../lib/tasks'
 import { IconFlame, IconPlus, IconShare } from '../components/Icons'
 import { CountSheet } from '../components/CountSheet'
 import { TaskList, UpcomingTasks } from '../components/TaskList'
+import { StepRow } from '../components/GoalParts'
+import { StepSheet } from '../components/GoalSheets'
 import { TaskSheet } from '../components/TaskSheet'
 import { Button, CheckButton, CountButton, ProgressRing } from '../components/ui'
 
@@ -26,10 +29,13 @@ export function TodayScreen({
   const last = useSetting<string>('lastBackupAt')
   const snooze = useSetting<string | null>('backupSnoozeUntil')
   const allTasks = useTasks()
+  const goals = useGoals()
+  const [stepEdit, setStepEdit] = useState<{ goalId: string; step: Step } | null>(null)
   const [countId, setCountId] = useState<string | null>(null)
   const [taskSheet, setTaskSheet] = useState<{ open: boolean; task?: Task }>({ open: false })
 
-  if (!data || !allTasks) return null
+  if (!data || !allTasks || !goals) return null
+  const steps = upcomingSteps(goals, today)
   const list = data.habits.filter((h) => isScheduled(h, today))
   const tasks = tasksForDay(allTasks, today)
   const upcoming = upcomingTasks(allTasks, today)
@@ -167,6 +173,33 @@ export function TodayScreen({
           <UpcomingTasks tasks={upcoming} today={today} onOpen={(task) => setTaskSheet({ open: true, task })} />
         )}
       </section>
+
+      {steps.length > 0 && (
+        <section aria-label="Шаги целей" className="mt-7">
+          <h2 className="mb-2 px-1 text-[20px] font-bold">Шаги целей</h2>
+          <ul className="flex flex-col gap-2">
+            {steps.map(({ goal, step }) => (
+              <StepRow
+                key={step.id}
+                goal={goal}
+                step={step}
+                today={today}
+                showGoal
+                onOpen={() => setStepEdit({ goalId: goal.id, step })}
+              />
+            ))}
+          </ul>
+          <p className="mt-2 px-1 text-[13px] text-mut">Шаги со сроком: просроченные и на ближайшую неделю.</p>
+        </section>
+      )}
+
+      <StepSheet
+        open={!!stepEdit}
+        goalId={stepEdit?.goalId ?? ''}
+        step={stepEdit?.step}
+        today={today}
+        onClose={() => setStepEdit(null)}
+      />
 
       <button
         onClick={() => {

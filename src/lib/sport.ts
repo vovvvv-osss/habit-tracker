@@ -1,4 +1,5 @@
 import { db, newId } from './db'
+import { numText } from './num'
 import type { DateKey } from './dates'
 
 /** Вес (кг, может быть пустым — свой вес) и повторы */
@@ -83,16 +84,8 @@ export const newSet = (from?: WSet, partners = 0): WSet => {
   return set
 }
 
-/** «62,5» → 62.5; пусто или не число → null */
-export function parseNum(text: string): number | null {
-  const t = text.trim().replace(',', '.')
-  if (!t) return null
-  const n = Number(t)
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null
-}
-
-/** Число для поля ввода: 62.5 → «62,5» */
-export const numText = (n: number | null) => (n === null ? '' : String(n).replace('.', ','))
+// Разбор и показ чисел — общие для всего приложения
+export { parseNum, numText } from './num'
 
 const valuesLabel = (v: Values) => `${v.weight === null ? '' : numText(v.weight)}×${v.reps ?? '—'}`
 

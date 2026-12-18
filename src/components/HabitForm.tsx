@@ -2,15 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { deleteHabit, saveHabit } from '../lib/actions'
 import { WEEKDAYS_SHORT, type DateKey } from '../lib/dates'
 import { ALL_DAYS, daysOn, HABIT_COLORS, HABIT_EMOJI, type Habit } from '../lib/habits'
+import { firstGrapheme } from '../lib/text'
 import { toast } from '../lib/toast'
 import { Button, Segmented, Sheet } from './ui'
-
-/** Первый символ строки с учётом составных эмодзи (флаги, ✍️ и т. п.) */
-function firstGrapheme(s: string): string {
-  const seg = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter }).Segmenter
-  if (seg) return [...new seg('ru', { granularity: 'grapheme' }).segment(s)][0]?.segment ?? ''
-  return [...s][0] ?? ''
-}
 
 export function HabitForm({
   open,

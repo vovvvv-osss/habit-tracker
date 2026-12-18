@@ -27,6 +27,7 @@ beforeEach(async () => {
     db.tasks.clear(),
     db.workouts.clear(),
     db.sessions.clear(),
+    db.goals.clear(),
   ])
 })
 
@@ -43,6 +44,16 @@ describe('резервная копия', () => {
       order: 0,
       createdAt: '',
       exercises: [{ id: 'e1', name: 'Жим лёжа', sets: [{ id: 's1', weight: 60, reps: 10 }] }],
+    })
+    await db.goals.put({
+      id: 'g1',
+      title: 'Амуниция',
+      emoji: '🏒',
+      why: '',
+      description: '',
+      order: 0,
+      createdAt: '',
+      steps: [{ id: 'st1', title: 'Шлем', done: true, price: 12000, createdAt: '' }],
     })
 
     const json = JSON.stringify(await buildBackup())
@@ -61,6 +72,7 @@ describe('резервная копия', () => {
     expect(await db.habitLogs.count()).toBe(1)
     expect((await db.tasks.get('t1'))?.title).toBe('Купить молоко')
     expect((await db.workouts.get('w1'))?.exercises[0].sets[0].weight).toBe(60)
+    expect((await db.goals.get('g1'))?.steps[0].price).toBe(12000)
     expect(await getSetting('theme')).toBe('dark')
     // дата последней копии на этом устройстве сохраняется
     expect(await getSetting('lastBackupAt')).toBe('2026-12-01T00:00:00.000Z')
@@ -74,6 +86,7 @@ describe('резервная копия', () => {
     if (r.ok) {
       expect(r.backup.data.tasks).toEqual([])
       expect(r.backup.data.workouts).toEqual([])
+      expect(r.backup.data.goals).toEqual([])
     }
   })
 

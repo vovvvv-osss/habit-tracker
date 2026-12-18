@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Goal } from './goals'
 import type { Habit, HabitLog } from './habits'
 import type { Session, Workout } from './sport'
 import type { Task } from './tasks'
@@ -15,6 +16,7 @@ export type AppDB = Dexie & {
   tasks: EntityTable<Task, 'id'>
   workouts: EntityTable<Workout, 'id'>
   sessions: EntityTable<Session, 'id'>
+  goals: EntityTable<Goal, 'id'>
 }
 
 /**
@@ -38,6 +40,11 @@ db.version(2).stores({
 db.version(3).stores({
   workouts: 'id, order',
   sessions: 'id, workoutId, date',
+})
+
+// Цели с шагами (шаги хранятся внутри цели)
+db.version(4).stores({
+  goals: 'id, order',
 })
 
 export async function getSetting<T>(key: string): Promise<T | undefined> {
