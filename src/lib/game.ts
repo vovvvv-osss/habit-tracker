@@ -2,6 +2,7 @@ import { addDays, type DateKey } from './dates'
 import { isAchieved, type Goal } from './goals'
 import { computeStreaks, isScheduled, type Habit } from './habits'
 import { exerciseHistory, parts, type Session } from './sport'
+import { hasContent, type JournalEntry } from './journal'
 import type { Task } from './tasks'
 
 /** Сколько опыта за что. Чтобы поменять награды — меняйте только эти числа */
@@ -13,6 +14,7 @@ export const XP = {
   workout: 30,
   streak7: 50,
   streak30: 200,
+  journal: 5,
 }
 
 /** Всё, из чего считается игра. Опыт и достижения не хранятся — вычисляются из отметок */
@@ -23,6 +25,7 @@ export interface GameInput {
   tasks: Task[]
   goals: Goal[]
   sessions: Session[]
+  journal: JournalEntry[]
   today: DateKey
 }
 
@@ -65,6 +68,7 @@ export interface XpBreakdown {
   goals: number
   workouts: number
   streaks: number
+  journal: number
   total: number
 }
 
@@ -86,8 +90,9 @@ export function computeXp(g: GameInput): XpBreakdown {
     goals: g.goals.filter(isAchieved).length * XP.goal,
     workouts: g.sessions.filter((s) => s.finishedAt).length * XP.workout,
     streaks: s7 * XP.streak7 + s30 * XP.streak30,
+    journal: g.journal.filter(hasContent).length * XP.journal,
   }
-  return { ...b, total: b.habits + b.tasks + b.steps + b.goals + b.workouts + b.streaks }
+  return { ...b, total: b.habits + b.tasks + b.steps + b.goals + b.workouts + b.streaks + b.journal }
 }
 
 /** Дни, когда были выполнены все привычки по расписанию (и была хотя бы одна) */
@@ -134,7 +139,7 @@ export interface Achievement {
 
 export const isEarned = (a: Achievement) => a.current >= a.target
 
-/** 11 достижений; каждое — счётчик и цель, поэтому видно и прогресс к нему */
+/** 12 достижений; каждое — счётчик и цель, поэтому видно и прогресс к нему */
 export function achievements(g: GameInput, level: number): Achievement[] {
   let bestStreak = 0
   let habitDays = 0
@@ -163,6 +168,7 @@ export function achievements(g: GameInput, level: number): Achievement[] {
     a('record', '📈', 'Рекорд', 'Поднять больше, чем раньше, в любом упражнении', recordCount(workouts), 1),
     a('tasks-50', '✅', 'Делу время', 'Выполнить 50 задач', g.tasks.filter((t) => t.done).length, 50),
     a('goal', '🏆', 'Цель достигнута', 'Выполнить все шаги цели', g.goals.filter(isAchieved).length, 1),
+    a('journal-30', '📖', 'Летописец', '30 записей в дневнике', g.journal.filter(hasContent).length, 30),
     a('level-10', '👑', 'Десятый уровень', 'Дойти до 10 уровня', level, 10),
   ]
 }

@@ -1,4 +1,6 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useImport } from '../components/useImport'
+import { db } from '../lib/db'
 import { IconChevron } from '../components/Icons'
 import { Group } from '../components/ui'
 import { formatDateTime } from '../lib/dates'
@@ -6,19 +8,22 @@ import type { DateKey } from '../lib/dates'
 import { isEarned } from '../lib/game'
 import { useGame, useSetting, useTheme, type PersistStatus, type ThemeMode } from '../lib/hooks'
 
-const APP_VERSION = '0.8.0'
+const APP_VERSION = '0.9.0'
 
 export function MoreScreen({
   persist,
   today,
   onExport,
   onProgress,
+  onJournal,
 }: {
   persist: PersistStatus
   today: DateKey
   onExport: () => void
   onProgress: () => void
+  onJournal: () => void
 }) {
+  const todayEntry = useLiveQuery(async () => ((await db.journal.get(today)) ? 'yes' : 'no'), [today])
   const [theme, setTheme] = useTheme()
   const game = useGame(today)
   const last = useSetting<string>('lastBackupAt')
@@ -36,6 +41,14 @@ export function MoreScreen({
       <header className="pt-4 pb-5">
         <h1 className="text-[34px] leading-tight font-bold tracking-tight">Ещё</h1>
       </header>
+
+      <Group title="Дневник">
+        <Row
+          label="Дневник"
+          hint={todayEntry === 'yes' ? 'Запись за сегодня есть' : 'За сегодня ещё нет записи'}
+          onClick={onJournal}
+        />
+      </Group>
 
       <Group title="Прогресс">
         <Row

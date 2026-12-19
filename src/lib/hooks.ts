@@ -130,11 +130,20 @@ export function useGame(today: DateKey) {
   const tasks = useTasks()
   const goals = useGoals()
   const sessions = useLiveQuery(() => db.sessions.toArray(), [])
+  const journal = useLiveQuery(() => db.journal.toArray(), [])
   return useMemo(() => {
-    if (!data || !tasks || !goals || !sessions) return undefined
-    const input = { habits: [...data.habits, ...data.archived], done: data.done, tasks, goals, sessions, today }
+    if (!data || !tasks || !goals || !sessions || !journal) return undefined
+    const input = {
+      habits: [...data.habits, ...data.archived],
+      done: data.done,
+      tasks,
+      goals,
+      sessions,
+      journal,
+      today,
+    }
     const xp = computeXp(input)
     const level = levelFor(xp.total)
     return { xp, level, achievements: achievements(input, level.level) }
-  }, [data, tasks, goals, sessions, today])
+  }, [data, tasks, goals, sessions, journal, today])
 }

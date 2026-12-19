@@ -10,6 +10,7 @@ import { GoalScreen } from './screens/GoalScreen'
 import { GoalsScreen } from './screens/GoalsScreen'
 import { HabitDetailScreen } from './screens/HabitDetailScreen'
 import { HabitsScreen } from './screens/HabitsScreen'
+import { JournalScreen } from './screens/JournalScreen'
 import { MoreScreen } from './screens/MoreScreen'
 import { ProgressScreen } from './screens/ProgressScreen'
 import { SportScreen } from './screens/SportScreen'
@@ -35,7 +36,7 @@ export default function App() {
   const [detailId, setDetailId] = useState<string | null>(null)
   const [workoutId, setWorkoutId] = useState<string | null>(null)
   const [goalId, setGoalId] = useState<string | null>(null)
-  const [moreView, setMoreView] = useState<'main' | 'progress'>('main')
+  const [moreView, setMoreView] = useState<'main' | 'progress' | 'journal'>('main')
   const openProgress = () => {
     setTab('more')
     setMoreView('progress')
@@ -102,12 +103,18 @@ export default function App() {
         {tab === 'more' &&
           (moreView === 'progress' ? (
             <ProgressScreen today={today} onBack={() => setMoreView('main')} />
+          ) : moreView === 'journal' ? (
+            <JournalScreen today={today} onBack={() => setMoreView('main')} />
           ) : (
             <MoreScreen
               persist={persist}
               today={today}
               onExport={() => setExportOpen(true)}
               onProgress={openProgress}
+              onJournal={() => {
+                setMoreView('journal')
+                window.scrollTo(0, 0)
+              }}
             />
           ))}
       </main>

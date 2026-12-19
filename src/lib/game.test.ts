@@ -37,6 +37,7 @@ const input = (p: Partial<GameInput>): GameInput => ({
   tasks: [],
   goals: [],
   sessions: [],
+  journal: [],
   today: addDays(MON, 40),
   ...p,
 })
@@ -93,7 +94,23 @@ describe('игра', () => {
       goals: [goal],
       sessions: [session, { ...session, id: 'w2', finishedAt: undefined }],
     })
-    expect(computeXp(g)).toEqual({ habits: 70, tasks: 5, steps: 40, goals: 100, workouts: 30, streaks: 50, total: 295 })
+    expect(computeXp(g)).toEqual({
+      habits: 70,
+      tasks: 5,
+      steps: 40,
+      goals: 100,
+      workouts: 30,
+      streaks: 50,
+      journal: 0,
+      total: 295,
+    })
+    // запись в дневнике: +5, пустая не считается
+    g.journal = [
+      { date: MON, text: 'день', mood: null, createdAt: '', updatedAt: '' },
+      { date: addDays(MON, 1), text: ' ', mood: null, createdAt: '', updatedAt: '' },
+    ]
+    expect(computeXp(g).journal).toBe(5)
+    g.journal = []
     done.get('h')!.delete(MON) // сняли отметку — серия из 7 пропала, минус 10 за день
     expect(computeXp(g).total).toBe(295 - 10 - 50)
   })
@@ -110,6 +127,7 @@ describe('игра', () => {
     const list = achievements(g, 1)
     const earned = list.filter(isEarned).map((x) => x.id)
     expect(earned).toEqual(['first-step', 'streak-7', 'perfect-day'])
+    expect(list).toHaveLength(12)
     expect(list.find((x) => x.id === 'hundred')).toMatchObject({ current: 8, target: 100 })
   })
 

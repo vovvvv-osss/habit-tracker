@@ -2,15 +2,16 @@ import { db, type Setting } from './db'
 import { plural } from './dates'
 import type { Goal } from './goals'
 import type { Habit, HabitLog } from './habits'
+import type { JournalEntry } from './journal'
 import type { Session, Workout } from './sport'
 import type { Task } from './tasks'
 
 export const BACKUP_APP = 'the-app'
 /**
  * Версия формата файла. Повышать при изменении структуры данных и добавлять миграцию в parseBackup.
- * 1 — привычки; 2 — + задачи; 3 — + спорт (тренировки и история); 4 — + цели
+ * 1 — привычки; 2 — + задачи; 3 — + спорт (тренировки и история); 4 — + цели; 5 — + дневник
  */
-export const BACKUP_VERSION = 4
+export const BACKUP_VERSION = 5
 
 /** Эти настройки относятся к самому устройству и в копию не попадают */
 const DEVICE_KEYS = ['lastBackupAt', 'backupSnoozeUntil']
@@ -27,11 +28,12 @@ export interface Backup {
     workouts: Workout[]
     sessions: Session[]
     goals: Goal[]
+    journal: JournalEntry[]
   }
 }
 
 export async function buildBackup(): Promise<Backup> {
-  const [habits, habitLogs, settings, tasks, workouts, sessions, goals] = await Promise.all([
+  const [habits, habitLogs, settings, tasks, workouts, sessions, goals, journal] = await Promise.all([
     db.habits.toArray(),
     db.habitLogs.toArray(),
     db.settings.toArray(),
@@ -39,6 +41,7 @@ export async function buildBackup(): Promise<Backup> {
     db.workouts.toArray(),
     db.sessions.toArray(),
     db.goals.toArray(),
+    db.journal.toArray(),
   ])
   return {
     app: BACKUP_APP,
@@ -52,6 +55,7 @@ export async function buildBackup(): Promise<Backup> {
       workouts,
       sessions,
       goals,
+      journal,
     },
   }
 }
@@ -150,7 +154,12 @@ export function parseBackup(text: string): ParseResult {
         Array.isArray(g.steps) &&
         g.steps.every((s) => isObj(s) && typeof s.id === 'string' && typeof s.title === 'string'),
     )
-  if (!habitsOk || !logsOk || !settingsOk || !tasksOk || !sportOk || !goalsOk) {
+  // Миграция: в версиях 1–4 дневника ещё не было
+  const journal = raw.version >= 5 ? data.journal : []
+  const journalOk =
+    Array.isArray(journal) &&
+    journal.every((j) => isObj(j) && typeof j.date === 'string' && DATE_RE.test(j.date) && typeof j.text === 'string')
+  if (!habitsOk || !logsOk || !settingsOk || !tasksOk || !sportOk || !goalsOk || !journalOk) {
     return { ok: false, error: 'Файл повреждён: некоторые записи имеют неверный формат.' }
   }
   const backup = raw as unknown as Backup
@@ -164,6 +173,7 @@ export function parseBackup(text: string): ParseResult {
         workouts: workouts as Workout[],
         sessions: sessions as Session[],
         goals: goals as Goal[],
+        journal: journal as JournalEntry[],
       },
     },
   }
@@ -171,7 +181,7 @@ export function parseBackup(text: string): ParseResult {
 
 /** Полностью заменяет данные на устройстве данными из копии */
 export async function restoreBackup(b: Backup): Promise<void> {
-  const tables = [db.habits, db.habitLogs, db.settings, db.tasks, db.workouts, db.sessions, db.goals]
+  const tables = [db.habits, db.habitLogs, db.settings, db.tasks, db.workouts, db.sessions, db.goals, db.journal]
   await db.transaction('rw', tables, async () => {
     const keep = await db.settings.where('key').anyOf(DEVICE_KEYS).toArray()
     await Promise.all([
@@ -182,8 +192,10 @@ export async function restoreBackup(b: Backup): Promise<void> {
       db.workouts.clear(),
       db.sessions.clear(),
       db.goals.clear(),
+      db.journal.clear(),
     ])
     await db.goals.bulkPut(b.data.goals)
+    await db.journal.bulkPut(b.data.journal)
     await db.workouts.bulkPut(b.data.workouts)
     await db.sessions.bulkPut(b.data.sessions)
     await db.habits.bulkPut(b.data.habits)
@@ -218,9 +230,11 @@ export function summary(b: Backup) {
   const w = b.data.workouts.length
   const s = b.data.sessions.filter((x) => x.finishedAt).length
   const g = b.data.goals.length
+  const j = b.data.journal.length
   return (
     `${h} ${plural(h, ['привычка', 'привычки', 'привычек'])}, ${l} ${plural(l, ['отметка', 'отметки', 'отметок'])}, ` +
     `${t} ${plural(t, ['задача', 'задачи', 'задач'])}, ${w} ${plural(w, ['тренировка', 'тренировки', 'тренировок'])} ` +
-    `в программе, ${s} в истории, ${g} ${plural(g, ['цель', 'цели', 'целей'])}`
+    `в программе, ${s} в истории, ${g} ${plural(g, ['цель', 'цели', 'целей'])}, ` +
+    `${j} ${plural(j, ['запись', 'записи', 'записей'])} в дневнике`
   )
 }

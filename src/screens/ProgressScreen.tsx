@@ -19,6 +19,7 @@ export function ProgressScreen({ today, onBack }: { today: DateKey; onBack: () =
     ['Шаги целей', xp.steps, `${XP.step} за шаг`],
     ['Достигнутые цели', xp.goals, `+${XP.goal} за цель`],
     ['Тренировки', xp.workouts, `${XP.workout} за тренировку`],
+    ['Дневник', xp.journal, `${XP.journal} за запись`],
   ]
 
   return (
