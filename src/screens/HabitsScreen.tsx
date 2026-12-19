@@ -4,7 +4,7 @@ import type { DateKey } from '../lib/dates'
 import { computeStreaks, daysOn, scheduleLabel, targetLabel, type Habit } from '../lib/habits'
 import { useHabitsData } from '../lib/hooks'
 import { IconChevron, IconFlame, IconPlus } from '../components/Icons'
-import { Button } from '../components/ui'
+import { EmptyState } from '../components/ui'
 
 export function HabitsScreen({
   today,
@@ -46,11 +46,12 @@ export function HabitsScreen({
       </header>
 
       {habits.length === 0 ? (
-        <div className="rounded-2xl bg-card p-6 text-center">
-          <p className="text-[17px] font-semibold">Активных привычек нет</p>
-          <p className="mt-1 mb-4 text-[15px] text-mut">Добавьте привычку, а отмечать её можно на экране «Сегодня».</p>
-          <Button onClick={onAdd}>Добавить привычку</Button>
-        </div>
+        <EmptyState
+          emoji="✅"
+          title={archived.length ? 'Активных привычек нет' : 'Привычек пока нет'}
+          text="Добавьте привычку, а отмечать её можно на экране «Сегодня»."
+          action={{ label: 'Добавить привычку', onClick: onAdd }}
+        />
       ) : (
         <ul className="flex flex-col gap-2.5">
           {habits.map((h, i) =>

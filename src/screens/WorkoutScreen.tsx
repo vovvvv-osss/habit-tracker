@@ -26,6 +26,7 @@ import {
   type Session,
   type SessionExercise,
 } from '../lib/sport'
+import { XP } from '../lib/game'
 import { toast } from '../lib/toast'
 import { IconChevron } from '../components/Icons'
 import { ActionSheet, ExerciseCard, NameSheet, type ExerciseHandlers } from '../components/sport'
@@ -480,7 +481,7 @@ export function WorkoutScreen({ workoutId, today, onBack }: { workoutId: string;
             kind: 'primary',
             onClick: async () => {
               if (active) await finishSession(active)
-              toast('Тренировка сохранена')
+              toast(`Тренировка сохранена · +${XP.workout} XP`)
             },
           },
           { label: 'Продолжить тренировку', onClick: () => {} },

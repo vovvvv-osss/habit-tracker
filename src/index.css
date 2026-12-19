@@ -76,11 +76,29 @@ textarea {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* только прозрачность: transform у экрана сдвинул бы закреплённые кнопки (например, «+») */
+@keyframes screen-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes xp-float {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.8); }
+  15% { opacity: 1; transform: translate(-50%, -8px) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -48px) scale(1); }
+}
 .anim-pop { animation: pop 0.32s ease-out; }
 .anim-sheet { animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .anim-fade { animation: fade-in 0.2s ease-out; }
+.anim-toast { animation: toast-in 0.25s ease-out; }
+.anim-screen { animation: screen-in 0.22s ease-out; }
+.anim-xp { animation: xp-float 1s ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .anim-pop, .anim-sheet, .anim-fade { animation: none; }
+  .anim-pop, .anim-sheet, .anim-fade, .anim-toast, .anim-screen { animation: none; }
+  .anim-xp { animation: fade-in 0.2s ease-out reverse forwards 0.8s; transform: translate(-50%, -24px); }
 }
 
 .pt-safe { padding-top: env(safe-area-inset-top); }

@@ -8,7 +8,7 @@ import type { DateKey } from '../lib/dates'
 import { isEarned } from '../lib/game'
 import { useGame, useSetting, useTheme, type PersistStatus, type ThemeMode } from '../lib/hooks'
 
-const APP_VERSION = '0.9.0'
+const APP_VERSION = '1.0.0'
 
 export function MoreScreen({
   persist,

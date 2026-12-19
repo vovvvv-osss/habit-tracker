@@ -3,7 +3,7 @@ import { ExportSheet } from './components/Backup'
 import { HabitForm } from './components/HabitForm'
 import { IconGoals, IconHabits, IconMore, IconSport, IconToday } from './components/Icons'
 import { GameWatcher } from './components/GameWatcher'
-import { Toaster } from './components/ui'
+import { Toaster, XpBursts } from './components/ui'
 import type { Habit } from './lib/habits'
 import { usePersistentStorage, useTheme, useToday } from './lib/hooks'
 import { GoalScreen } from './screens/GoalScreen'
@@ -50,7 +50,8 @@ export default function App() {
 
   return (
     <div className="mx-auto min-h-dvh max-w-xl pt-safe pb-[calc(84px+env(safe-area-inset-bottom))]">
-      <main>
+      {/* key меняется при переходе между экранами — новый экран мягко появляется */}
+      <main key={[tab, detailId, workoutId, goalId, moreView].join('|')} className="anim-screen">
         {tab === 'today' && (
           <TodayScreen
             today={today}
@@ -157,6 +158,7 @@ export default function App() {
       <ExportSheet open={exportOpen} onClose={closeExport} />
       <GameWatcher today={today} />
       <Toaster />
+      <XpBursts />
     </div>
   )
 }

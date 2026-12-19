@@ -1,7 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { onToast } from '../lib/toast'
+import { onXpBurst, xpBurst, type Burst } from '../lib/xpBurst'
 import { IconCheck } from './Icons'
+
+/**
+ * Сколько панелей открыто сейчас. Прокрутку страницы под панелями выключаем, пока открыта хотя бы одна:
+ * так панели можно открывать друг поверх друга и закрывать в любом порядке.
+ */
+let openSheets = 0
 
 /** Панель, выезжающая снизу экрана */
 export function Sheet({
@@ -17,12 +24,13 @@ export function Sheet({
 }) {
   useEffect(() => {
     if (!open) return
-    const prev = document.body.style.overflow
+    openSheets++
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = prev
+      openSheets--
+      if (openSheets === 0) document.body.style.overflow = ''
       window.removeEventListener('keydown', onKey)
     }
   }, [open, onClose])
@@ -124,18 +132,22 @@ export function CheckButton({
   done,
   color,
   label,
+  xp,
   onToggle,
 }: {
   done: boolean
   color: string
   label: string
+  /** Что показать над галочкой при отметке, например «+10 XP» */
+  xp?: string
   onToggle: () => void
 }) {
   const [bump, setBump] = useState(0)
   return (
     <button
-      onClick={() => {
+      onClick={(e) => {
         setBump((b) => b + 1)
+        if (!done && xp) xpBurst(e.currentTarget, xp)
         navigator.vibrate?.(10)
         onToggle()
       }}
@@ -170,8 +182,15 @@ export function Toaster() {
   )
   if (!msg) return null
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-50 flex justify-center px-4">
-      <div key={msg.id} className="anim-fade rounded-2xl bg-ink px-4 py-3 text-[15px] font-medium text-bg shadow-lg">
+    <div
+      className="pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4"
+      style={{ top: 'calc(env(safe-area-inset-top) + 10px)' }}
+    >
+      <div
+        key={msg.id}
+        role="status"
+        className="anim-toast max-w-md rounded-2xl bg-ink px-4 py-3 text-center text-[15px] font-medium text-bg shadow-lg"
+      >
         {msg.text}
       </div>
     </div>
@@ -254,5 +273,60 @@ export function CountButton({
         </ProgressRing>
       )}
     </button>
+  )
+}
+
+/** Всплывающие «+10 XP» над нажатыми галочками */
+export function XpBursts() {
+  const [list, setList] = useState<Burst[]>([])
+  useEffect(
+    () =>
+      onXpBurst((b) => {
+        setList((l) => [...l, b])
+        setTimeout(() => setList((l) => l.filter((x) => x.id !== b.id)), 1100)
+      }),
+    [],
+  )
+  return (
+    <>
+      {list.map((b) => (
+        <span
+          key={b.id}
+          aria-hidden
+          className="anim-xp pointer-events-none fixed z-50 rounded-full bg-accent px-2.5 py-1 text-[14px] font-bold whitespace-nowrap text-white shadow-md"
+          style={{ left: b.x, top: b.y - 30 }}
+        >
+          {b.text}
+        </span>
+      ))}
+    </>
+  )
+}
+
+/** Пустой экран: картинка-эмодзи, заголовок, пояснение и кнопка */
+export function EmptyState({
+  emoji,
+  title,
+  text,
+  action,
+}: {
+  emoji: string
+  title: string
+  text: string
+  action?: { label: string; onClick: () => void }
+}) {
+  return (
+    <div className="rounded-2xl bg-card px-6 py-7 text-center">
+      <p className="text-[40px] leading-none" aria-hidden>
+        {emoji}
+      </p>
+      <p className="mt-3 text-[17px] font-semibold">{title}</p>
+      <p className="mt-1 text-[15px] leading-snug text-mut">{text}</p>
+      {action && (
+        <div className="mt-4">
+          <Button onClick={action.onClick}>{action.label}</Button>
+        </div>
+      )}
+    </div>
   )
 }

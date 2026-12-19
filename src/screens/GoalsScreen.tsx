@@ -6,7 +6,7 @@ import { primeKeyboard } from '../lib/keyboard'
 import { GoalCard } from '../components/GoalParts'
 import { GoalForm } from '../components/GoalSheets'
 import { IconChevron, IconPlus } from '../components/Icons'
-import { Button } from '../components/ui'
+import { EmptyState } from '../components/ui'
 
 export function GoalsScreen({ today, onOpen }: { today: DateKey; onOpen: (id: string) => void }) {
   const goals = useGoals()
@@ -34,17 +34,12 @@ export function GoalsScreen({ today, onOpen }: { today: DateKey; onOpen: (id: st
       </header>
 
       {goals.length === 0 ? (
-        <div className="rounded-2xl bg-card p-6 text-center">
-          <p className="text-4xl" aria-hidden>
-            🎯
-          </p>
-          <p className="mt-2 text-[17px] font-semibold">Поставьте большую цель</p>
-          <p className="mt-1 mb-4 text-[15px] leading-snug text-mut">
-            Например, «Собрать хоккейную амуницию». Разбейте её на шаги — что купить или сделать, с ценой и сроком, — и
-            отмечайте их по мере выполнения.
-          </p>
-          <Button onClick={add}>Новая цель</Button>
-        </div>
+        <EmptyState
+          emoji="🎯"
+          title="Поставьте большую цель"
+          text="Например, «Собрать хоккейную амуницию». Разбейте её на шаги — что купить или сделать, с ценой и сроком, — и отмечайте их по мере выполнения."
+          action={{ label: 'Новая цель', onClick: add }}
+        />
       ) : (
         <>
           {active.length > 0 ? (

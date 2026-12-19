@@ -147,3 +147,23 @@ export function useGame(today: DateKey) {
     return { xp, level, achievements: achievements(input, level.level) }
   }, [data, tasks, goals, sessions, journal, today])
 }
+
+/** Когда в приложении появились первые данные — для напоминания о резервной копии */
+export function useFirstDataAt(): { loaded: boolean; value: string | undefined } {
+  const v = useLiveQuery(async () => {
+    const lists = await Promise.all([
+      db.habits.toArray(),
+      db.tasks.toArray(),
+      db.goals.toArray(),
+      db.workouts.toArray(),
+      db.journal.toArray(),
+    ])
+    const dates = lists
+      .flat()
+      .map((x) => x.createdAt)
+      .filter(Boolean)
+      .sort()
+    return { first: dates[0] }
+  }, [])
+  return { loaded: v !== undefined, value: v?.first }
+}

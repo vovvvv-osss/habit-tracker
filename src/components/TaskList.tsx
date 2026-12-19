@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { addDays, formatDayMonth, formatShortDay, type DateKey } from '../lib/dates'
+import { XP } from '../lib/game'
 import { isCarried, toggleTask, type Task } from '../lib/tasks'
+import { xpBurst } from '../lib/xpBurst'
 import { IconCheck, IconChevron } from './Icons'
 
 export function TaskList({ tasks, today, onOpen }: { tasks: Task[]; today: DateKey; onOpen: (t: Task) => void }) {
@@ -19,8 +21,9 @@ function TaskRow({ t, today, onOpen }: { t: Task; today: DateKey; onOpen: (t: Ta
   return (
     <li className="flex min-h-14 items-center rounded-2xl bg-card pr-3 pl-1.5">
       <button
-        onClick={() => {
+        onClick={(e) => {
           setBump((b) => b + 1)
+          if (!t.done) xpBurst(e.currentTarget, `+${XP.task} XP`)
           void toggleTask(t, today)
         }}
         aria-pressed={t.done}

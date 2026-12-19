@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { DateKey } from '../lib/dates'
+import { XP } from '../lib/game'
 import { budget, dueLabel, progress, toggleStep, type Goal, type Step } from '../lib/goals'
+import { xpBurst } from '../lib/xpBurst'
 import { formatMoney } from '../lib/num'
 import { toast } from '../lib/toast'
 import { IconCheck, IconChevron } from './Icons'
@@ -81,9 +83,12 @@ export function StepRow({
   return (
     <li className="flex min-h-14 items-center rounded-2xl bg-card pr-3 pl-1.5">
       <button
-        onClick={async () => {
+        onClick={async (e) => {
           setBump((b) => b + 1)
+          const el = e.currentTarget
+          const wasDone = step.done
           const achieved = await toggleStep(goal.id, step.id)
+          if (!wasDone) xpBurst(el, achieved ? `+${XP.step + XP.goal} XP 🏆` : `+${XP.step} XP`)
           if (achieved) toast(`Цель «${goal.title}» достигнута!`)
         }}
         aria-pressed={step.done}

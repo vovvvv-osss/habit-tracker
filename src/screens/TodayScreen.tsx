@@ -3,9 +3,11 @@ import { setHabitValue, toggleHabit } from '../lib/actions'
 import { needsBackupReminder } from '../lib/backup'
 import { setSetting } from '../lib/db'
 import { daysBetween, formatLong, plural, toKey, type DateKey } from '../lib/dates'
-import { computeStreaks, formatNum, isScheduled, type Habit } from '../lib/habits'
+import { computeStreaks, formatNum, isScheduled } from '../lib/habits'
+import { XP } from '../lib/game'
 import { upcomingSteps, type Step } from '../lib/goals'
-import { isStandalone, useGame, useGoals, useHabitsData, useSetting, useTasks } from '../lib/hooks'
+import { xpBurst } from '../lib/xpBurst'
+import { isStandalone, useFirstDataAt, useGame, useGoals, useHabitsData, useSetting, useTasks } from '../lib/hooks'
 import { primeKeyboard } from '../lib/keyboard'
 import { tasksForDay, upcomingTasks, type Task } from '../lib/tasks'
 import { IconChevron, IconFlame, IconPlus, IconShare } from '../components/Icons'
@@ -14,7 +16,7 @@ import { TaskList, UpcomingTasks } from '../components/TaskList'
 import { StepRow } from '../components/GoalParts'
 import { StepSheet } from '../components/GoalSheets'
 import { TaskSheet } from '../components/TaskSheet'
-import { Button, CheckButton, CountButton, ProgressRing } from '../components/ui'
+import { Button, CheckButton, CountButton, ProgressRing, EmptyState } from '../components/ui'
 
 export function TodayScreen({
   today,
@@ -32,6 +34,7 @@ export function TodayScreen({
   const last = useSetting<string>('lastBackupAt')
   const snooze = useSetting<string | null>('backupSnoozeUntil')
   const allTasks = useTasks()
+  const firstData = useFirstDataAt()
   const goals = useGoals()
   const [stepEdit, setStepEdit] = useState<{ goalId: string; step: Step } | null>(null)
   const [countId, setCountId] = useState<string | null>(null)
@@ -50,7 +53,8 @@ export function TodayScreen({
   const showBackup =
     last.loaded &&
     snooze.loaded &&
-    needsBackupReminder(last.value, snooze.value ?? undefined, firstDataAt(data.habits, allTasks))
+    firstData.loaded &&
+    needsBackupReminder(last.value, snooze.value ?? undefined, firstData.value)
 
   return (
     <div className="px-4 pb-20">
@@ -122,14 +126,12 @@ export function TodayScreen({
       <section aria-label="Привычки на сегодня">
         <h2 className="mb-2 px-1 text-[20px] font-bold">Привычки</h2>
         {data.habits.length === 0 ? (
-          <div className="rounded-2xl bg-card p-6 text-center">
-            <p className="text-4xl" aria-hidden>
-              🌱
-            </p>
-            <p className="mt-2 text-[17px] font-semibold">Начните с одной привычки</p>
-            <p className="mt-1 mb-4 text-[15px] text-mut">Маленькой и простой, например «Выпить стакан воды утром».</p>
-            <Button onClick={onAddHabit}>Добавить привычку</Button>
-          </div>
+          <EmptyState
+            emoji="🌱"
+            title="Начните с одной привычки"
+            text="Маленькой и простой, например «Выпить стакан воды утром»."
+            action={{ label: 'Добавить привычку', onClick: onAddHabit }}
+          />
         ) : list.length === 0 ? (
           <p className="rounded-2xl bg-card p-5 text-mut">На сегодня по расписанию привычек нет. День отдыха!</p>
         ) : (
@@ -140,6 +142,7 @@ export function TodayScreen({
               const value = data.logs.get(h.id)?.get(today)?.value ?? 0
               const { current } = computeStreaks(h, done, today)
               const streak = current > 0 ? `серия ${current}` : 'серия начнётся сегодня'
+              const xpText = habitXpText(isDone ? current : current + 1)
               return (
                 <li key={h.id} className="flex items-center gap-2 rounded-2xl bg-card py-2.5 pr-2.5 pl-3">
                   <span
@@ -164,7 +167,10 @@ export function TodayScreen({
                     <>
                       {!isDone && (
                         <button
-                          onClick={() => setHabitValue(h, today, value + 1)}
+                          onClick={(e) => {
+                            if (!isDone && value + 1 >= h.target) xpBurst(e.currentTarget, xpText)
+                            void setHabitValue(h, today, value + 1)
+                          }}
                           aria-label={`${h.name}: плюс один`}
                           className="grid size-11 shrink-0 place-items-center rounded-full text-[24px] font-medium active:scale-95"
                           style={{ background: h.color + '26', color: h.color }}
@@ -181,7 +187,13 @@ export function TodayScreen({
                       />
                     </>
                   ) : (
-                    <CheckButton done={isDone} color={h.color} label={h.name} onToggle={() => toggleHabit(h, today)} />
+                    <CheckButton
+                      done={isDone}
+                      color={h.color}
+                      label={h.name}
+                      xp={xpText}
+                      onToggle={() => toggleHabit(h, today)}
+                    />
                   )}
                 </li>
               )
@@ -253,6 +265,10 @@ export function TodayScreen({
       <CountSheet
         habit={data.habits.find((h) => h.id === countId)}
         value={(countId && data.logs.get(countId)?.get(today)?.value) || 0}
+        xpText={(() => {
+          const h = data.habits.find((x) => x.id === countId)
+          return h ? habitXpText(computeStreaks(h, data.done.get(h.id) ?? new Set(), today).current + 1) : ''
+        })()}
         date={today}
         onClose={() => setCountId(null)}
       />
@@ -272,9 +288,8 @@ function InstallHint() {
   )
 }
 
-/** Когда появились первые данные (для напоминания о копии) */
-const firstDataAt = (habits: Habit[], tasks: Task[]) =>
-  [...habits, ...tasks].reduce<string | undefined>(
-    (min, x) => (x.createdAt && (!min || x.createdAt < min) ? x.createdAt : min),
-    undefined,
-  )
+/** «+10 XP», а если отметка доводит серию до 7 или 30 дней — с бонусом */
+function habitXpText(nextStreak: number): string {
+  const bonus = nextStreak === 7 ? XP.streak7 : nextStreak === 30 ? XP.streak30 : 0
+  return bonus ? `+${XP.habit + bonus} XP · серия ${nextStreak}!` : `+${XP.habit} XP`
+}

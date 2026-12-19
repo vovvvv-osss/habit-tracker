@@ -6,7 +6,7 @@ import { primeKeyboard } from '../lib/keyboard'
 import { countSets, createWorkout } from '../lib/sport'
 import { IconChevron, IconPlus } from '../components/Icons'
 import { NameSheet } from '../components/sport'
-import { Button } from '../components/ui'
+import { EmptyState } from '../components/ui'
 
 export function SportScreen({ onOpen }: { onOpen: (workoutId: string) => void }) {
   const workouts = useLiveQuery(() => db.workouts.orderBy('order').toArray(), [])
@@ -58,17 +58,12 @@ export function SportScreen({ onOpen }: { onOpen: (workoutId: string) => void })
       )}
 
       {workouts.length === 0 ? (
-        <div className="rounded-2xl bg-card p-6 text-center">
-          <p className="text-4xl" aria-hidden>
-            🏋️
-          </p>
-          <p className="mt-2 text-[17px] font-semibold">Создайте свою программу</p>
-          <p className="mt-1 mb-4 text-[15px] leading-snug text-mut">
-            Добавьте тренировку (например, «Понедельник — грудь»), впишите упражнения, веса и повторы. В следующий раз
-            всё уже будет заполнено.
-          </p>
-          <Button onClick={add}>Новая тренировка</Button>
-        </div>
+        <EmptyState
+          emoji="🏋️"
+          title="Создайте свою программу"
+          text="Добавьте тренировку (например, «Понедельник — грудь»), впишите упражнения, веса и повторы. В следующий раз всё уже будет заполнено."
+          action={{ label: 'Новая тренировка', onClick: add }}
+        />
       ) : (
         <ul className="flex flex-col gap-2.5">
           {workouts.map((w) => {
