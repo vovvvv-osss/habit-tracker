@@ -2,12 +2,25 @@ import { useImport } from '../components/useImport'
 import { IconChevron } from '../components/Icons'
 import { Group } from '../components/ui'
 import { formatDateTime } from '../lib/dates'
-import { useSetting, useTheme, type PersistStatus, type ThemeMode } from '../lib/hooks'
+import type { DateKey } from '../lib/dates'
+import { isEarned } from '../lib/game'
+import { useGame, useSetting, useTheme, type PersistStatus, type ThemeMode } from '../lib/hooks'
 
-const APP_VERSION = '0.7.0'
+const APP_VERSION = '0.8.0'
 
-export function MoreScreen({ persist, onExport }: { persist: PersistStatus; onExport: () => void }) {
+export function MoreScreen({
+  persist,
+  today,
+  onExport,
+  onProgress,
+}: {
+  persist: PersistStatus
+  today: DateKey
+  onExport: () => void
+  onProgress: () => void
+}) {
   const [theme, setTheme] = useTheme()
+  const game = useGame(today)
   const last = useSetting<string>('lastBackupAt')
   const imp = useImport()
 
@@ -23,6 +36,18 @@ export function MoreScreen({ persist, onExport }: { persist: PersistStatus; onEx
       <header className="pt-4 pb-5">
         <h1 className="text-[34px] leading-tight font-bold tracking-tight">Ещё</h1>
       </header>
+
+      <Group title="Прогресс">
+        <Row
+          label={game ? `Уровень ${game.level.level}` : 'Уровень'}
+          hint={
+            game
+              ? `${game.achievements.filter(isEarned).length} из ${game.achievements.length} достижений · опыт и награды`
+              : 'Опыт и достижения'
+          }
+          onClick={onProgress}
+        />
+      </Group>
 
       <Group
         title="Резервная копия"

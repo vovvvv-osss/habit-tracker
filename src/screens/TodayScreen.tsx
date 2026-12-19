@@ -5,10 +5,10 @@ import { setSetting } from '../lib/db'
 import { daysBetween, formatLong, plural, toKey, type DateKey } from '../lib/dates'
 import { computeStreaks, formatNum, isScheduled, type Habit } from '../lib/habits'
 import { upcomingSteps, type Step } from '../lib/goals'
-import { isStandalone, useGoals, useHabitsData, useSetting, useTasks } from '../lib/hooks'
+import { isStandalone, useGame, useGoals, useHabitsData, useSetting, useTasks } from '../lib/hooks'
 import { primeKeyboard } from '../lib/keyboard'
 import { tasksForDay, upcomingTasks, type Task } from '../lib/tasks'
-import { IconFlame, IconPlus, IconShare } from '../components/Icons'
+import { IconChevron, IconFlame, IconPlus, IconShare } from '../components/Icons'
 import { CountSheet } from '../components/CountSheet'
 import { TaskList, UpcomingTasks } from '../components/TaskList'
 import { StepRow } from '../components/GoalParts'
@@ -20,11 +20,14 @@ export function TodayScreen({
   today,
   onAddHabit,
   onBackup,
+  onProgress,
 }: {
   today: DateKey
   onAddHabit: () => void
   onBackup: () => void
+  onProgress: () => void
 }) {
+  const game = useGame(today)
   const data = useHabitsData()
   const last = useSetting<string>('lastBackupAt')
   const snooze = useSetting<string | null>('backupSnoozeUntil')
@@ -65,6 +68,33 @@ export function TodayScreen({
           <span className="text-[19px] font-bold tabular-nums">{Math.round(pct * 100)}%</span>
         </ProgressRing>
       </header>
+
+      {game && (
+        <button
+          onClick={onProgress}
+          aria-label={`Уровень ${game.level.level}: ${game.level.into} из ${game.level.need} опыта. Открыть прогресс`}
+          className="-mt-1 mb-5 flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left active:opacity-80"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-[17px] font-bold text-white tabular-nums">
+            {game.level.level}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex justify-between text-[14px]">
+              <span className="font-semibold">Уровень {game.level.level}</span>
+              <span className="text-mut tabular-nums">
+                {game.level.into} / {game.level.need} XP
+              </span>
+            </span>
+            <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-line">
+              <span
+                className="block h-full rounded-full bg-accent transition-[width] duration-500"
+                style={{ width: `${(game.level.into / game.level.need) * 100}%` }}
+              />
+            </span>
+          </span>
+          <IconChevron className="size-5 shrink-0 text-mut" />
+        </button>
+      )}
 
       {!isStandalone() && <InstallHint />}
 

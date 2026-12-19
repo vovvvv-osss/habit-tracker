@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, setSetting } from './db'
 import { todayKey, type DateKey } from './dates'
+import { achievements, computeXp, levelFor } from './game'
 import type { Goal } from './goals'
 import { isLogDone, type Habit, type HabitLog } from './habits'
 import type { Task } from './tasks'
@@ -121,4 +122,19 @@ export function isStandalone(): boolean {
     matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   )
+}
+
+/** Опыт, уровень и достижения — пересчитываются сами при любой отметке */
+export function useGame(today: DateKey) {
+  const data = useHabitsData()
+  const tasks = useTasks()
+  const goals = useGoals()
+  const sessions = useLiveQuery(() => db.sessions.toArray(), [])
+  return useMemo(() => {
+    if (!data || !tasks || !goals || !sessions) return undefined
+    const input = { habits: [...data.habits, ...data.archived], done: data.done, tasks, goals, sessions, today }
+    const xp = computeXp(input)
+    const level = levelFor(xp.total)
+    return { xp, level, achievements: achievements(input, level.level) }
+  }, [data, tasks, goals, sessions, today])
 }
