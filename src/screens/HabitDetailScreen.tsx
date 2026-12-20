@@ -21,11 +21,14 @@ import { Button, ProgressRing } from '../components/ui'
 export function HabitDetailScreen({
   habitId,
   today,
+  backLabel = 'Привычки',
   onBack,
   onEdit,
 }: {
   habitId: string
   today: DateKey
+  /** Подпись кнопки «назад»: откуда открыли привычку */
+  backLabel?: string
   onBack: () => void
   onEdit: (h: Habit) => void
 }) {
@@ -41,7 +44,7 @@ export function HabitDetailScreen({
   if (!h) {
     return (
       <div className="px-4 pt-4">
-        <BackButton onBack={onBack} />
+        <BackButton onBack={onBack} label={backLabel} />
         <p className="mt-6 text-mut">Привычка не найдена.</p>
       </div>
     )
@@ -66,7 +69,7 @@ export function HabitDetailScreen({
   return (
     <div className="px-4 pb-4">
       <div className="flex items-center justify-between pt-3">
-        <BackButton onBack={onBack} />
+        <BackButton onBack={onBack} label={backLabel} />
         {!h.archived && (
           <button onClick={() => onEdit(h)} className="min-h-11 px-2 text-[17px] font-medium text-accent">
             Изменить
@@ -200,11 +203,11 @@ export function HabitDetailScreen({
   )
 }
 
-function BackButton({ onBack }: { onBack: () => void }) {
+function BackButton({ onBack, label }: { onBack: () => void; label: string }) {
   return (
     <button onClick={onBack} className="-ml-2 flex min-h-11 items-center gap-0.5 px-1 text-[17px] text-accent">
       <IconChevron className="size-5 rotate-180" />
-      Привычки
+      {label}
     </button>
   )
 }

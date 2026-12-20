@@ -10,10 +10,12 @@ export function HabitsScreen({
   today,
   onAdd,
   onOpen,
+  onBack,
 }: {
   today: DateKey
   onAdd: () => void
   onOpen: (h: Habit) => void
+  onBack: () => void
 }) {
   const data = useHabitsData()
   const [sorting, setSorting] = useState(false)
@@ -22,7 +24,13 @@ export function HabitsScreen({
 
   return (
     <div className="px-4">
-      <header className="flex items-center justify-between gap-2 pt-4 pb-5">
+      <div className="pt-3">
+        <button onClick={onBack} className="-ml-2 flex min-h-11 items-center gap-0.5 px-1 text-[17px] text-accent">
+          <IconChevron className="size-5 rotate-180" />
+          Сегодня
+        </button>
+      </div>
+      <header className="flex items-center justify-between gap-2 pt-1 pb-5">
         <h1 className="text-[34px] leading-tight font-bold tracking-tight">Привычки</h1>
         <div className="flex items-center gap-1">
           {habits.length > 1 && (

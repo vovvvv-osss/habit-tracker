@@ -1,7 +1,7 @@
 import { useCallback, useState, type ComponentType } from 'react'
 import { ExportSheet } from './components/Backup'
 import { HabitForm } from './components/HabitForm'
-import { IconGoals, IconHabits, IconMore, IconSport, IconToday } from './components/Icons'
+import { IconGoals, IconJournal, IconMore, IconSport, IconToday } from './components/Icons'
 import { GameWatcher } from './components/GameWatcher'
 import { Toaster, XpBursts } from './components/ui'
 import type { Habit } from './lib/habits'
@@ -17,11 +17,11 @@ import { SportScreen } from './screens/SportScreen'
 import { TodayScreen } from './screens/TodayScreen'
 import { WorkoutScreen } from './screens/WorkoutScreen'
 
-type Tab = 'today' | 'habits' | 'sport' | 'goals' | 'more'
+type Tab = 'today' | 'journal' | 'sport' | 'goals' | 'more'
 
 const TABS: { id: Tab; label: string; Icon: ComponentType<{ className?: string }> }[] = [
   { id: 'today', label: 'Сегодня', Icon: IconToday },
-  { id: 'habits', label: 'Привычки', Icon: IconHabits },
+  { id: 'journal', label: 'Дневник', Icon: IconJournal },
   { id: 'sport', label: 'Спорт', Icon: IconSport },
   { id: 'goals', label: 'Цели', Icon: IconGoals },
   { id: 'more', label: 'Ещё', Icon: IconMore },
@@ -33,10 +33,16 @@ export default function App() {
   const persist = usePersistentStorage()
   useTheme()
 
-  const [detailId, setDetailId] = useState<string | null>(null)
+  // Привычки живут внутри «Сегодня»: список всех привычек и экран привычки — подэкраны
+  const [todayView, setTodayView] = useState<'main' | 'habits'>('main')
+  const [detail, setDetail] = useState<{ id: string; from: 'main' | 'habits' } | null>(null)
+  const openHabit = (id: string, from: 'main' | 'habits') => {
+    setDetail({ id, from })
+    window.scrollTo(0, 0)
+  }
   const [workoutId, setWorkoutId] = useState<string | null>(null)
   const [goalId, setGoalId] = useState<string | null>(null)
-  const [moreView, setMoreView] = useState<'main' | 'progress' | 'journal'>('main')
+  const [moreView, setMoreView] = useState<'main' | 'progress'>('main')
   const openProgress = () => {
     setTab('more')
     setMoreView('progress')
@@ -51,33 +57,40 @@ export default function App() {
   return (
     <div className="mx-auto min-h-dvh max-w-xl pt-safe pb-[calc(84px+env(safe-area-inset-bottom))]">
       {/* key меняется при переходе между экранами — новый экран мягко появляется */}
-      <main key={[tab, detailId, workoutId, goalId, moreView].join('|')} className="anim-screen">
-        {tab === 'today' && (
-          <TodayScreen
-            today={today}
-            onAddHabit={addHabit}
-            onBackup={() => setExportOpen(true)}
-            onProgress={openProgress}
-          />
-        )}
-        {tab === 'habits' &&
-          (detailId ? (
+      <main key={[tab, todayView, detail?.id, workoutId, goalId, moreView].join('|')} className="anim-screen">
+        {tab === 'today' &&
+          (detail ? (
             <HabitDetailScreen
-              habitId={detailId}
+              habitId={detail.id}
               today={today}
-              onBack={() => setDetailId(null)}
+              backLabel={detail.from === 'habits' ? 'Привычки' : 'Сегодня'}
+              onBack={() => setDetail(null)}
               onEdit={(habit) => setForm({ open: true, habit })}
             />
-          ) : (
+          ) : todayView === 'habits' ? (
             <HabitsScreen
               today={today}
               onAdd={addHabit}
-              onOpen={(h) => {
-                setDetailId(h.id)
+              onBack={() => {
+                setTodayView('main')
+                window.scrollTo(0, 0)
+              }}
+              onOpen={(h) => openHabit(h.id, 'habits')}
+            />
+          ) : (
+            <TodayScreen
+              today={today}
+              onAddHabit={addHabit}
+              onBackup={() => setExportOpen(true)}
+              onProgress={openProgress}
+              onOpenHabit={(id) => openHabit(id, 'main')}
+              onAllHabits={() => {
+                setTodayView('habits')
                 window.scrollTo(0, 0)
               }}
             />
           ))}
+        {tab === 'journal' && <JournalScreen today={today} />}
         {tab === 'sport' &&
           (workoutId ? (
             <WorkoutScreen workoutId={workoutId} today={today} onBack={() => setWorkoutId(null)} />
@@ -104,18 +117,12 @@ export default function App() {
         {tab === 'more' &&
           (moreView === 'progress' ? (
             <ProgressScreen today={today} onBack={() => setMoreView('main')} />
-          ) : moreView === 'journal' ? (
-            <JournalScreen today={today} onBack={() => setMoreView('main')} />
           ) : (
             <MoreScreen
               persist={persist}
               today={today}
               onExport={() => setExportOpen(true)}
               onProgress={openProgress}
-              onJournal={() => {
-                setMoreView('journal')
-                window.scrollTo(0, 0)
-              }}
             />
           ))}
       </main>
@@ -130,7 +137,8 @@ export default function App() {
               key={id}
               onClick={() => {
                 setTab(id)
-                setDetailId(null)
+                setTodayView('main')
+                setDetail(null)
                 setWorkoutId(null)
                 setGoalId(null)
                 setMoreView('main')
@@ -153,7 +161,7 @@ export default function App() {
         habit={form.habit}
         today={today}
         onClose={closeForm}
-        onDeleted={() => setDetailId(null)}
+        onDeleted={() => setDetail(null)}
       />
       <ExportSheet open={exportOpen} onClose={closeExport} />
       <GameWatcher today={today} />

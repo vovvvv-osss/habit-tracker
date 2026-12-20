@@ -23,11 +23,17 @@ export function TodayScreen({
   onAddHabit,
   onBackup,
   onProgress,
+  onOpenHabit,
+  onAllHabits,
 }: {
   today: DateKey
   onAddHabit: () => void
   onBackup: () => void
   onProgress: () => void
+  /** Открыть статистику привычки */
+  onOpenHabit: (id: string) => void
+  /** Открыть список всех привычек */
+  onAllHabits: () => void
 }) {
   const game = useGame(today)
   const data = useHabitsData()
@@ -124,7 +130,18 @@ export function TodayScreen({
       )}
 
       <section aria-label="Привычки на сегодня">
-        <h2 className="mb-2 px-1 text-[20px] font-bold">Привычки</h2>
+        <div className="mb-2 flex items-center justify-between px-1">
+          <h2 className="text-[20px] font-bold">Привычки</h2>
+          {data.habits.length + data.archived.length > 0 && (
+            <button
+              onClick={onAllHabits}
+              className="-mr-2 flex min-h-11 items-center gap-0.5 px-2 text-[16px] font-medium text-accent"
+            >
+              Все
+              <IconChevron className="size-4" />
+            </button>
+          )}
+        </div>
         {data.habits.length === 0 ? (
           <EmptyState
             emoji="🌱"
@@ -152,17 +169,23 @@ export function TodayScreen({
                   >
                     {h.emoji}
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className={`truncate text-[17px] font-semibold transition-colors ${isDone ? 'text-mut' : ''}`}>
+                  <button
+                    onClick={() => onOpenHabit(h.id)}
+                    aria-label={`${h.name}: статистика`}
+                    className="min-w-0 flex-1 self-stretch text-left active:opacity-60"
+                  >
+                    <span
+                      className={`block truncate text-[17px] font-semibold transition-colors ${isDone ? 'text-mut' : ''}`}
+                    >
                       {h.name}
-                    </p>
-                    <p className="flex items-center gap-1 truncate text-[14px] text-mut">
+                    </span>
+                    <span className="flex items-center gap-1 truncate text-[14px] text-mut">
                       <IconFlame className="size-4 shrink-0" />
                       {h.type === 'count'
                         ? `${formatNum(value)} из ${formatNum(h.target)} ${h.unit} · ${streak}`
                         : streak}
-                    </p>
-                  </div>
+                    </span>
+                  </button>
                   {h.type === 'count' ? (
                     <>
                       {!isDone && (

@@ -1,4 +1,4 @@
-import { fromKey, type DateKey } from './dates'
+import { addDays, fromKey, type DateKey } from './dates'
 import { db } from './db'
 
 /** Запись дневника — одна на день */
@@ -55,4 +55,32 @@ export function groupByMonth(entries: JournalEntry[]): { title: string; entries:
     else groups.push({ title, entries: [e] })
   }
   return groups
+}
+
+/** До скольки часов ночи дневник по умолчанию предлагает писать за вчера */
+export const NIGHT_UNTIL_HOUR = 4
+
+/**
+ * Какой день открыть в дневнике: ночью (с 00:00 до 04:00), если за вчера записи ещё нет, — вчера.
+ * Иначе — сегодня.
+ */
+export function defaultJournalDate(today: DateKey, hour: number, hasYesterday: boolean): DateKey {
+  return hour < NIGHT_UNTIL_HOUR && !hasYesterday ? addDays(today, -1) : today
+}
+
+/**
+ * Перенести запись на другой день. Запись на том дне не перезаписывается:
+ * возвращает false, если она там уже есть.
+ */
+export async function moveEntry(from: DateKey, to: DateKey): Promise<boolean> {
+  if (from === to) return true
+  let ok = false
+  await db.transaction('rw', db.journal, async () => {
+    const [src, dst] = await Promise.all([db.journal.get(from), db.journal.get(to)])
+    if (!src || dst) return
+    await db.journal.put({ ...src, date: to, updatedAt: new Date().toISOString() })
+    await db.journal.delete(from)
+    ok = true
+  })
+  return ok
 }

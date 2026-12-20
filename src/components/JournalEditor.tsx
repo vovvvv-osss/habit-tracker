@@ -7,7 +7,16 @@ import { MOODS, moodOf, saveEntry } from '../lib/journal'
  * Запись дня: оценка 1–5 и текст. Сохраняется сама, через полсекунды после ввода;
  * если закрыть экран раньше — несохранённое сохраняется при закрытии.
  */
-export function JournalEditor({ date, autoFocus }: { date: DateKey; autoFocus?: boolean }) {
+export function JournalEditor({
+  date,
+  autoFocus,
+  flushRef,
+}: {
+  date: DateKey
+  autoFocus?: boolean
+  /** Сюда редактор кладёт функцию «сохранить немедленно» — нужна перед переносом записи */
+  flushRef?: { current: (() => Promise<void>) | null }
+}) {
   const [loaded, setLoaded] = useState(false)
   const [text, setText] = useState('')
   const [mood, setMood] = useState<number | null>(null)
@@ -34,6 +43,20 @@ export function JournalEditor({ date, autoFocus }: { date: DateKey; autoFocus?: 
       if (pending.current) void saveEntry(date, pending.current.text, pending.current.mood)
     }
   }, [date, autoFocus])
+
+  useEffect(() => {
+    if (!flushRef) return
+    flushRef.current = async () => {
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = null
+      const p = pending.current
+      pending.current = null
+      if (p) await saveEntry(date, p.text, p.mood)
+    }
+    return () => {
+      flushRef.current = null
+    }
+  }, [date, flushRef])
 
   const save = (t: string, m: number | null, delay: number) => {
     pending.current = { text: t, mood: m }

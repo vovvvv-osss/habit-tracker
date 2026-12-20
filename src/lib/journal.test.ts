@@ -34,3 +34,27 @@ describe('дневник', () => {
     ])
   })
 })
+
+describe('дата записи', () => {
+  it('ночное правило: до 4 утра без записи за вчера — открываем вчера', async () => {
+    const { defaultJournalDate } = await import('./journal')
+    expect(defaultJournalDate('2026-12-20', 0, false)).toBe('2026-12-19')
+    expect(defaultJournalDate('2026-12-20', 3, false)).toBe('2026-12-19')
+    expect(defaultJournalDate('2026-12-20', 3, true)).toBe('2026-12-20') // за вчера уже написано
+    expect(defaultJournalDate('2026-12-20', 4, false)).toBe('2026-12-20')
+    expect(defaultJournalDate('2026-12-20', 14, false)).toBe('2026-12-20')
+  })
+
+  it('перенос записи на другой день; занятый день не перезаписывается', async () => {
+    const { moveEntry } = await import('./journal')
+    await saveEntry('2026-12-20', 'Писал ночью, а это про вчера', 4)
+    expect(await moveEntry('2026-12-20', '2026-12-19')).toBe(true)
+    expect(await db.journal.get('2026-12-20')).toBeUndefined()
+    expect((await db.journal.get('2026-12-19'))?.text).toBe('Писал ночью, а это про вчера')
+
+    await saveEntry('2026-12-18', 'Другая запись', 3)
+    expect(await moveEntry('2026-12-19', '2026-12-18')).toBe(false)
+    expect((await db.journal.get('2026-12-18'))?.text).toBe('Другая запись')
+    expect(await db.journal.get('2026-12-19')).toBeTruthy()
+  })
+})
